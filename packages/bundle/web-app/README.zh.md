@@ -54,7 +54,7 @@ dsh --profile web --no-open --port 8080
 
 `minimal` agent preset 使用持久 Shell、`read_image` 工具和固定 persona，支持自动历史压缩以及会话空闲时的 `/compact` 命令。它复用 Host token meter，并拥有隔离的压缩后端。[压缩配置与保留策略](../../compaction/compaction-basic/README.zh.md#use-this-package) 沿用现有后端。图片读取复用 Host 文件系统和附件存储，要求模型支持图片输入；不加载文本读取、写入和编辑工具。
 
-随发行版交付的 `AT-router`（`agent-team-router`）、`AT-developer`（`agent-team-developer`）与 `AT-tester`（`agent-team-tester`）三个预设组成手动关联的角色群。新建空白 AT 会话会打开右侧栏选择器：router 选择未关联的 AT 子 Agent，子 Agent 选择一个 AT router，确认后先建立关联，再发送首条用户消息完成创建。router 读取文件、拆分工作、向已挂载会话分发任务并整合回复；developer 编写代码与单元测试，并在测试通过后提交 Git；tester 负责部署、CI/CD 与集成测试。会话右键菜单管理已有关系，Team 角色工具让普通角色会话互相发现，并向其 router 或直接下属发送消息。
+随发行版交付的 `AT-router`（`agent-team-router`）、`AT-developer`（`agent-team-developer`）与 `AT-tester`（`agent-team-tester`）三个预设组成手动关联的角色群。新建空白 AT 会话会在新建会话行的预设芯片旁显示关联下拉框：router 选择未关联的 AT 子 Agent，子 Agent 选择一个 AT router，确认后先建立关联，再发送首条用户消息完成创建。点击其他位置只关闭菜单；用户发送消息开始会话后，下拉框消失。router 读取文件、拆分工作、向已挂载会话分发任务并整合回复；developer 编写代码与单元测试，并在测试通过后提交 Git；tester 负责部署、CI/CD 与集成测试。会话右键菜单管理已有关系，Team 角色工具让普通角色会话互相发现，并向其 router 或直接下属发送消息。
 
 `--host` 与 `--port` 配置监听器；`--tls-cert` 与 `--tls-key` 让它直接提供 HTTPS；`--public-url` 指定 GUI 在剥离前缀的代理之后对外公告的公开 HTTP(S) 根，`--trusted-host` 则添加更多被接受的 authority。这些都在[监听、信任与公开部署](#public-deployments)中说明，而这些 flag 设置的 `tls` 字段记录在[载体的配置](../../../docs/subsystems/web-server.zh.md#config)中：
 

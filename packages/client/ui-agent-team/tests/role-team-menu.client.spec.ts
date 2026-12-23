@@ -177,6 +177,12 @@ describe('role-team Session menu and dialog wiring', () => {
       .toMatchObject([{ id: 'manage-role-team' }])
     expect(await b.contribution.resolve({ sessionId: DEVELOPER, displayTitle: 'Developer' }, signal))
       .toMatchObject([{ id: 'assign-role-router' }])
+    b.ctx.locale.setLocale('zh')
+    expect(await b.contribution.resolve({ sessionId: ROUTER_A, displayTitle: 'Router A' }, signal))
+      .toMatchObject([{ id: 'manage-role-team', label: '管理团队角色' }])
+    expect(await b.contribution.resolve({ sessionId: DEVELOPER, displayTitle: 'Developer' }, signal))
+      .toMatchObject([{ id: 'assign-role-router', label: '挂载到router' }])
+    b.ctx.locale.setLocale('en')
     for (const sessionId of [
       PLAIN,
       SUBAGENT,

@@ -2,13 +2,11 @@ import { expect, it, vi } from 'vitest'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { RoleTeamAssignmentView } from '@deepseek-ai/dsh-agent-team'
-import type { SidebarRightCloseHandler, SidebarRightOpenTab, TabId } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { RemoteError } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import {
-  ROLE_TEAM_LINK_KIND,
   RoleTeamLinkController,
   type RoleTeamLinkDependencies,
 } from '../src/client/role-team-link.ts'
@@ -35,13 +33,13 @@ function summary(
   }
 }
 
-function assignment(leaderId: SessionId, childId: SessionId): RoleTeamAssignmentView {
+function assignment(leaderId: SessionId, childId: SessionId, childRole = 'developer'): RoleTeamAssignmentView {
   return {
     leaderId,
     childId,
     leaderRole: 'router',
     leaderLabel: leaderId,
-    childRole: 'developer',
+    childRole,
     childLabel: childId,
     attachedAt: 0,
   }
@@ -49,7 +47,6 @@ function assignment(leaderId: SessionId, childId: SessionId): RoleTeamAssignment
 
 function harness(input: {
   readonly sessions: readonly SessionSummary[]
-  readonly mounted: SessionId
   readonly assignments?: readonly RoleTeamAssignmentView[]
   readonly archived?: readonly SessionId[]
 }) {
@@ -59,29 +56,7 @@ function harness(input: {
     phase: 'ready',
     projectionsBySession: {},
   })
-  const mounted = createSnapshotStore<SessionId | undefined>(input.mounted)
-  const openTabs = createSnapshotStore<readonly SidebarRightOpenTab[]>([])
   const archived = createSnapshotStore({ archivedSessionIds: input.archived ?? [] })
-  const closeHandlers = new Map<string, SidebarRightCloseHandler>()
-  const tabId = brandString<TabId>('role-link-tab')
-  const openTab = vi.fn((kind: string) => {
-    const sessionId = mounted.getSnapshot()
-    if (sessionId === undefined) return
-    if (openTabs.getSnapshot().some(tab => tab.sessionId === sessionId && tab.kind === kind)) return
-    openTabs.set([...openTabs.getSnapshot(), { sessionId, tabId, kind, contentId: '' }])
-  })
-  const close = vi.fn((value: TabId) => {
-    const tab = openTabs.getSnapshot().find(candidate => candidate.tabId === value)
-    if (tab === undefined) return
-    closeHandlers.get(tab.kind)?.(tab.sessionId, {} as never)
-    openTabs.set(openTabs.getSnapshot().filter(candidate => candidate.tabId !== value))
-  })
-  const registerCloseHandler = vi.fn((kind: string, handler: SidebarRightCloseHandler) => {
-    closeHandlers.set(kind, handler)
-    return () => {
-      if (closeHandlers.get(kind) === handler) closeHandlers.delete(kind)
-    }
-  })
   const prompt = vi.fn<(_content: unknown, _mode: 'queue' | 'steer') => Promise<{ ok: true; value: { accepted: true } }>>()
     .mockResolvedValue({ ok: true, value: { accepted: true } })
   const binding = vi.fn(() => ({ session: { prompt } }))
@@ -93,8 +68,6 @@ function harness(input: {
     .mockResolvedValue({ ok: true, value: undefined })
   const controller = new RoleTeamLinkController({
     sessions: { list, binding } as never,
-    sidebar: { mounted, openTabs, openTab, close } as never,
-    registerCloseHandler,
     remote: { listAssignments, assignSubordinate, unassignSubordinate },
     ...(input.archived === undefined ? {} : { workspaces: { list: archived } }),
     t: makeTranslate(zh),
@@ -102,13 +75,7 @@ function harness(input: {
   return {
     controller,
     list,
-    mounted,
-    openTabs,
     archived,
-    tabId,
-    closeHandlers,
-    openTab,
-    close,
     prompt,
     listAssignments,
     assignSubordinate,
@@ -116,74 +83,6 @@ function harness(input: {
     stop: controller.start(),
   }
 }
-
-it('opens the link tab for a blank AT router and closes it when the Session starts', async () => {
-  const router = id('router')
-  const developer = id('developer')
-  const h = harness({
-    sessions: [
-      summary(router, 'agent-team-router', { blank: true }),
-      summary(developer, 'agent-team-developer'),
-    ],
-    mounted: router,
-  })
-  await h.controller.refresh()
-  expect(h.openTab).toHaveBeenCalledExactlyOnceWith(ROLE_TEAM_LINK_KIND)
-  h.list.set({
-    ...h.list.getSnapshot(),
-    byId: {
-      ...h.list.getSnapshot().byId,
-      [router]: summary(router, 'agent-team-router'),
-    },
-  })
-  expect(h.close).toHaveBeenCalledExactlyOnceWith(h.tabId)
-  h.stop()
-})
-
-it('does not open for native, started, or already associated Sessions', async () => {
-  const router = id('router')
-  const child = id('child')
-  for (const input of [
-    {
-      sessions: [summary(router, 'standard', { blank: true })],
-      mounted: router,
-      assignments: [],
-    },
-    {
-      sessions: [summary(router, 'agent-team-router')],
-      mounted: router,
-      assignments: [],
-    },
-    {
-      sessions: [summary(router, 'agent-team-router', { blank: true }), summary(child, 'agent-team-developer')],
-      mounted: router,
-      assignments: [assignment(router, child)],
-    },
-  ]) {
-    const h = harness(input)
-    await h.controller.refresh()
-    expect(h.openTab).not.toHaveBeenCalled()
-    h.stop()
-  }
-})
-
-it('does not reopen after the user closes the link tab', async () => {
-  const router = id('router')
-  const h = harness({
-    sessions: [summary(router, 'agent-team-router', { blank: true })],
-    mounted: router,
-  })
-  await h.controller.refresh()
-  expect(h.openTab).toHaveBeenCalledOnce()
-  h.closeHandlers.get(ROLE_TEAM_LINK_KIND)?.(router, {} as never)
-  h.openTabs.set([])
-  h.list.set({
-    ...h.list.getSnapshot(),
-    byId: { ...h.list.getSnapshot().byId, [router]: summary(router, 'agent-team-router', { blank: true, label: 'Renamed' }) },
-  })
-  expect(h.openTab).toHaveBeenCalledOnce()
-  h.stop()
-})
 
 it('assigns router subagents, sends the first message, and records the links', async () => {
   const router = id('router')
@@ -195,7 +94,6 @@ it('assigns router subagents, sends the first message, and records the links', a
       summary(developer, 'agent-team-developer', { label: 'Developer' }),
       summary(tester, 'agent-team-tester', { label: 'Tester' }),
     ],
-    mounted: router,
   })
   await h.controller.refresh()
   await expect(h.controller.confirm(router, [developer, tester])).resolves.toBeNull()
@@ -208,7 +106,6 @@ it('assigns router subagents, sends the first message, and records the links', a
     'queue',
   )
   expect(h.controller.assignments.getSnapshot().items).toHaveLength(2)
-  expect(h.openTabs.getSnapshot()).toEqual([])
   h.stop()
 })
 
@@ -220,7 +117,6 @@ it('assigns a subagent to one router and names that router in the first message'
       summary(router, 'agent-team-router', { label: 'Lead' }),
       summary(developer, 'agent-team-developer', { label: 'Developer', blank: true }),
     ],
-    mounted: developer,
   })
   await h.controller.refresh()
   await expect(h.controller.confirm(developer, [router])).resolves.toBeNull()
@@ -240,7 +136,6 @@ it('rolls back the association when starting the new Session fails', async () =>
       summary(router, 'agent-team-router', { label: 'Lead', blank: true }),
       summary(developer, 'agent-team-developer', { label: 'Developer' }),
     ],
-    mounted: router,
   })
   h.prompt.mockResolvedValueOnce({
     ok: false,
@@ -253,26 +148,71 @@ it('rolls back the association when starting the new Session fails', async () =>
   h.stop()
 })
 
-it('filters archived peers and closes the tab when the blank Session becomes archived', async () => {
+it('filters archived peers and removes stale links when a Session is archived', async () => {
   const router = id('router')
+  const otherRouter = id('other-router')
   const developer = id('developer')
   const archivedDeveloper = id('archived-developer')
   const h = harness({
     sessions: [
       summary(router, 'agent-team-router', { blank: true }),
+      summary(otherRouter, 'agent-team-router', { blank: true }),
       summary(developer, 'agent-team-developer', { label: 'Developer' }),
       summary(archivedDeveloper, 'agent-team-developer', { label: 'Archived Developer' }),
     ],
-    mounted: router,
+    assignments: [
+      assignment(router, developer),
+      assignment(otherRouter, archivedDeveloper),
+    ],
     archived: [archivedDeveloper],
   })
-  await h.controller.refresh()
-  expect(h.openTab).toHaveBeenCalledOnce()
   expect(h.controller.archivedSessionIds.getSnapshot()).toEqual([archivedDeveloper])
-  await expect(h.controller.confirm(router, [archivedDeveloper])).resolves.toBe(zh['link.selectionChanged'])
+  await h.controller.refresh()
+  expect(h.controller.assignments.getSnapshot().items).toEqual([assignment(router, developer)])
+  await expect(h.controller.confirm(otherRouter, [archivedDeveloper])).resolves.toBe(zh['link.selectionChanged'])
   expect(h.assignSubordinate).not.toHaveBeenCalled()
 
   h.archived.set({ archivedSessionIds: [archivedDeveloper, router] })
-  expect(h.close).toHaveBeenCalledExactlyOnceWith(h.tabId)
+  expect(h.controller.assignments.getSnapshot().items).toEqual([])
+  h.stop()
+})
+
+it('records and forgets individual associations in the shared cache', async () => {
+  const router = id('router')
+  const developer = id('developer')
+  const tester = id('tester')
+  const h = harness({
+    sessions: [
+      summary(router, 'agent-team-router'),
+      summary(developer, 'agent-team-developer'),
+      summary(tester, 'agent-team-tester'),
+    ],
+    assignments: [assignment(router, developer)],
+  })
+  await h.controller.refresh()
+  h.controller.record(assignment(router, tester, 'tester'))
+  expect(h.controller.assignments.getSnapshot().items).toEqual([
+    assignment(router, developer),
+    assignment(router, tester, 'tester'),
+  ])
+  h.controller.forget(developer)
+  expect(h.controller.assignments.getSnapshot().items).toEqual([
+    assignment(router, tester, 'tester'),
+  ])
+  h.stop()
+})
+
+it('rejects empty selections and Sessions that are no longer blank', async () => {
+  const router = id('router')
+  const h = harness({
+    sessions: [summary(router, 'agent-team-router', { blank: true })],
+  })
+  await h.controller.refresh()
+  await expect(h.controller.confirm(router, [])).resolves.toBe(zh['link.selectionChanged'])
+  h.list.set({
+    ...h.list.getSnapshot(),
+    byId: { [router]: summary(router, 'agent-team-router') },
+  })
+  await expect(h.controller.confirm(router, [router])).resolves.toBe(zh['link.sessionUnavailable'])
   h.stop()
 })

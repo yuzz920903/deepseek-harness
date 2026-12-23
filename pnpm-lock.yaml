@@ -4950,9 +4950,6 @@ importers:
       '@deepseek-ai/dsh-client-ui-session-panel':
         specifier: workspace:*
         version: link:../ui-session-panel
-      '@deepseek-ai/dsh-client-ui-sidebar-right':
-        specifier: workspace:*
-        version: link:../ui-sidebar-right
       '@deepseek-ai/dsh-client-ui-slots':
         specifier: workspace:*
         version: link:../ui-slots

@@ -31,12 +31,8 @@ import { TeamModePane, TeamModeToggle, type TeamModePaneInjected } from './TeamM
 import { TeamModelIcon } from './TeamModelIcon.tsx'
 import { teamActivities, TeamTaskContent } from './TeamBoard.tsx'
 import { TeamCommandRow } from './TeamCommandRow.tsx'
-import { RoleTeamLink, RoleTeamLinkTitle, type RoleTeamLinkInjected } from './RoleTeamLink.tsx'
-import {
-  ROLE_TEAM_LINK_ID,
-  ROLE_TEAM_LINK_KIND,
-  RoleTeamLinkController,
-} from './role-team-link.ts'
+import { RoleTeamLink, type RoleTeamLinkInjected } from './RoleTeamLink.tsx'
+import { RoleTeamLinkController } from './role-team-link.ts'
 import { en, ja, es, fr, de, ru, pt, NS, zh, type TeamKey } from './locales.ts'
 
 function roleOfSessionPreset(preset: unknown): string | undefined {
@@ -147,47 +143,26 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
       const archivedSessions = (): readonly SessionId[] =>
         workspaces?.list.getSnapshot().archivedSessionIds ?? []
       const isArchived = (sessionId: SessionId): boolean => archivedSessions().includes(sessionId)
-      let roleLink: RoleTeamLinkController | undefined
-      const linkFiber = scope.inject(['sidebarRight', 'sidebarRightTabs'], (linkScope) => {
-        linkScope.effect(() => linkScope.sidebarRightTabs.register({
-          id: ROLE_TEAM_LINK_ID,
-          kind: ROLE_TEAM_LINK_KIND,
-          priority: 'builtin',
-          title: () => t('link.tabTitle'),
-        }), 'client-ui-agent-team: role link type')
-        const controller = new RoleTeamLinkController({
-          sessions: linkScope.sessions,
-          sidebar: linkScope.sidebarRight,
-          registerCloseHandler: (kind, handler) => linkScope.sidebarRight.registerCloseHandler(kind, handler),
-          remote: linkScope.remote.agentTeamRoles,
-          ...(workspaces === undefined ? {} : { workspaces }),
-          t,
-        })
-        roleLink = controller
-        linkScope.effect(() => controller.start(), 'client-ui-agent-team: role link controller')
-        linkScope.effect(() => () => {
-          if (roleLink === controller) roleLink = undefined
-        }, 'client-ui-agent-team: role link release')
-        linkScope.slots.inject('sidebar.right.pane.tab', () => linkScope.slots.register({
-          name: 'sidebar.right.pane.tab',
-          key: ROLE_TEAM_LINK_ID,
-          locale: NS,
-          inject: (sessionId: SessionId): RoleTeamLinkInjected => ({
-            hooks: {
-              roleTeamAssignments: controller.assignments,
-              archivedSessionIds: controller.archivedSessionIds,
-            },
-            retry: () => controller.refresh(),
-            confirm: targets => controller.confirm(sessionId, targets),
-          }),
-        }, RoleTeamLink))
-        linkScope.slots.inject('sidebar.right.pane.tab.title', () => linkScope.slots.register({
-          name: 'sidebar.right.pane.tab.title',
-          key: ROLE_TEAM_LINK_ID,
-          locale: NS,
-        }, RoleTeamLinkTitle))
+      const roleLink = new RoleTeamLinkController({
+        sessions: scope.sessions,
+        remote: scope.remote.agentTeamRoles,
+        ...(workspaces === undefined ? {} : { workspaces }),
+        t,
       })
-      yield () => { void linkFiber.dispose() }
+      yield roleLink.start()
+      yield scope.slots.inject('conversation.hero.options', () => scope.slots.register({
+        name: 'conversation.hero.options',
+        id: 'agent-team-link',
+        locale: NS,
+        inject: (sessionId: SessionId): RoleTeamLinkInjected => ({
+          hooks: {
+            roleTeamAssignments: roleLink.assignments,
+            archivedSessionIds: roleLink.archivedSessionIds,
+          },
+          retry: () => roleLink.refresh(),
+          confirm: targets => roleLink.confirm(sessionId, targets),
+        }),
+      }, RoleTeamLink))
       yield () => { roleRequest.set(null) }
       const notifyLoadFailed = (message: string): void => {
         scope.contextMenus.notify(t('role.loadFailed', { message }), false)
@@ -196,10 +171,6 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
         | { readonly ok: true; readonly items: readonly RoleTeamAssignmentView[] }
         | { readonly ok: false; readonly message: string }
       > => {
-        if (roleLink === undefined) {
-          const response = await scope.remote.agentTeamRoles.listAssignments()
-          return response.ok ? { ok: true, items: response.value } : { ok: false, message: response.error.message }
-        }
         await roleLink.refresh()
         const state = roleLink.assignments.getSnapshot()
         if (state.status === 'ready') return { ok: true, items: state.items }
@@ -318,7 +289,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
           assign: async (childId, routerId) => {
             const response = await scope.remote.agentTeamRoles.assignSubordinate(routerId, childId)
             if (response.ok) {
-              roleLink?.record(response.value)
+              roleLink.record(response.value)
               return null
             }
             return response.error.message
@@ -326,7 +297,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
           unassign: async (childId) => {
             const response = await scope.remote.agentTeamRoles.unassignSubordinate(childId)
             if (response.ok) {
-              roleLink?.forget(childId)
+              roleLink.forget(childId)
               return null
             }
             return response.error.message

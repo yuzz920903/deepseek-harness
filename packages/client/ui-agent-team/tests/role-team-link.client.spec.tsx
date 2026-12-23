@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { RoleTeamAssignmentView } from '@deepseek-ai/dsh-agent-team'
@@ -66,7 +66,6 @@ function props(input: {
   readonly confirm?: RoleTeamLinkProps['confirm']
   readonly retry?: RoleTeamLinkProps['retry']
 }) {
-  const close = vi.fn()
   const confirm = input.confirm ?? vi.fn<RoleTeamLinkProps['confirm']>(async () => null)
   const retry = input.retry ?? vi.fn<RoleTeamLinkProps['retry']>(async () => {})
   const byId = Object.fromEntries(input.sessions.map(row => [row.id, row])) as Record<SessionId, SessionSummary>
@@ -86,22 +85,23 @@ function props(input: {
     props: {
       sessionId: input.sessionId,
       useSessions: select => select(list),
-      useTabInfo: () => ({
-        tab: { actions: { close } },
-      }),
       useRoleTeamAssignments: select => select(assignments),
       useArchivedSessionIds: select => select(archivedSessionIds),
       confirm,
       retry,
       t: makeTranslate(zh),
     } as RoleTeamLinkProps,
-    close,
     confirm,
     retry,
   }
 }
 
-it('lists only unassigned AT subagents for a router and confirms a multi-selection', async () => {
+function openMenu(): HTMLElement {
+  fireEvent.click(screen.getByRole('button', { name: zh['link.trigger'] }))
+  return screen.getByRole('menu')
+}
+
+it('loads assignments and lists only eligible AT subagents for a router', async () => {
   const router = id('router')
   const developer = id('developer')
   const tester = id('tester')
@@ -131,25 +131,50 @@ it('lists only unassigned AT subagents for a router and confirms a multi-selecti
     },
   })
   render(<RoleTeamLink {...input.props} />)
-  expect(screen.getByText(zh['link.routerDescription'])).toBeTruthy()
-  const trigger = screen.getByRole('button', { name: zh['link.selectSubagents'] })
-  expect(trigger.hasAttribute('disabled')).toBe(false)
-  fireEvent.click(trigger)
-  expect(screen.getByRole('menuitem', { name: /Developer A/ })).toBeTruthy()
-  expect(screen.getByRole('menuitem', { name: /Tester/ })).toBeTruthy()
-  expect(screen.queryByRole('menuitem', { name: /Assigned/ })).toBeNull()
-  expect(screen.queryByRole('menuitem', { name: /Archived/ })).toBeNull()
-  expect(screen.queryByRole('menuitem', { name: /Native/ })).toBeNull()
-  expect(screen.queryByRole('menuitem', { name: /Blank/ })).toBeNull()
-  expect(screen.queryByRole('menuitem', { name: /Subagent/ })).toBeNull()
-  fireEvent.click(screen.getByRole('menuitem', { name: /Developer A/ }))
-  fireEvent.click(screen.getByRole('menuitem', { name: /Tester/ }))
-  expect(screen.getByText(zh['link.selectedCount'].replace('{count}', '2'))).toBeTruthy()
+  const menu = openMenu()
+  expect(within(menu).getByText(zh['link.selectSubagents'])).toBeTruthy()
+  expect(within(menu).getByRole('menuitem', { name: /Developer A/ })).toBeTruthy()
+  expect(within(menu).getByRole('menuitem', { name: /Tester/ })).toBeTruthy()
+  expect(within(menu).queryByRole('menuitem', { name: /Assigned/ })).toBeNull()
+  expect(within(menu).queryByRole('menuitem', { name: /Archived/ })).toBeNull()
+  expect(within(menu).queryByRole('menuitem', { name: /Native/ })).toBeNull()
+  expect(within(menu).queryByRole('menuitem', { name: /Blank/ })).toBeNull()
+  expect(within(menu).queryByRole('menuitem', { name: /Subagent/ })).toBeNull()
+  fireEvent.click(within(menu).getByRole('menuitem', { name: /Developer A/ }))
+  fireEvent.click(within(menu).getByRole('menuitem', { name: /Tester/ }))
+  expect(within(menu).getByRole('menuitem', { name: zh['link.confirm'] }).hasAttribute('disabled')).toBe(false)
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: zh['link.confirm'] }))
+    fireEvent.click(within(menu).getByRole('menuitem', { name: zh['link.confirm'] }))
   })
   expect(input.confirm).toHaveBeenCalledExactlyOnceWith([developer, tester])
-  expect(input.close).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('menu')).toBeNull()
+  expect(screen.getByRole('button', { name: zh['link.trigger'] })).toBeTruthy()
+})
+
+it('reopens after clicking outside while the Session is still blank, then disappears once started', () => {
+  const router = id('router')
+  const blankProps = props({
+    sessionId: router,
+    sessions: [summary(router, 'agent-team-router', { blank: true })],
+  })
+  const view = render(<RoleTeamLink {...blankProps.props} />)
+  const trigger = screen.getByRole('button', { name: zh['link.trigger'] })
+  fireEvent.click(trigger)
+  expect(screen.getByRole('menu')).toBeTruthy()
+  expect(screen.getByText(zh['link.emptySubagents'])).toBeTruthy()
+  fireEvent.pointerDown(document.body)
+  expect(screen.queryByRole('menu')).toBeNull()
+  expect(trigger.isConnected).toBe(true)
+  fireEvent.click(trigger)
+  expect(screen.getByRole('menu')).toBeTruthy()
+
+  const started = props({
+    sessionId: router,
+    sessions: [summary(router, 'agent-team-router', { blank: false })],
+  })
+  view.rerender(<RoleTeamLink {...started.props} />)
+  expect(screen.queryByRole('button', { name: zh['link.trigger'] })).toBeNull()
+  expect(screen.queryByRole('menu')).toBeNull()
 })
 
 it('selects one router for a subagent and keeps a failed confirmation retryable', async () => {
@@ -169,25 +194,23 @@ it('selects one router for a subagent and keeps a failed confirmation retryable'
     confirm,
   })
   render(<RoleTeamLink {...input.props} />)
-  const trigger = screen.getByRole('button', { name: zh['link.selectRouter'] })
-  fireEvent.click(trigger)
-  fireEvent.click(screen.getByRole('menuitem', { name: /Router A/ }))
-  expect(screen.queryByRole('menuitem', { name: /Router A/ })).toBeNull()
-  expect(screen.getByText('Router A')).toBeTruthy()
+  const menu = openMenu()
+  fireEvent.click(within(menu).getByRole('menuitem', { name: /Router A/ }))
+  expect(screen.getByRole('menu')).toBeTruthy()
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: zh['link.confirm'] }))
+    fireEvent.click(within(menu).getByRole('menuitem', { name: zh['link.confirm'] }))
   })
   expect(screen.getByRole('alert').textContent)
     .toBe(zh['link.confirmFailed'].replace('{message}', 'router offline'))
-  expect(input.close).not.toHaveBeenCalled()
+  expect(screen.getByRole('menu')).toBeTruthy()
   await act(async () => {
-    fireEvent.click(screen.getByRole('button', { name: zh['link.confirm'] }))
+    fireEvent.click(within(menu).getByRole('menuitem', { name: zh['link.confirm'] }))
   })
   expect(confirm.mock.calls).toEqual([[[routerA]], [[routerA]]])
-  expect(input.close).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('menu')).toBeNull()
 })
 
-it('shows load failures with Retry and lets the user leave the Session unlinked', () => {
+it('shows load failures with Retry inside the menu', () => {
   const router = id('router')
   const input = props({
     sessionId: router,
@@ -195,27 +218,48 @@ it('shows load failures with Retry and lets the user leave the Session unlinked'
     assignments: { status: 'error', items: [], error: 'offline' },
   })
   render(<RoleTeamLink {...input.props} />)
-  expect(screen.getByRole('alert').textContent)
+  const menu = openMenu()
+  expect(within(menu).getByRole('alert').textContent)
     .toBe(zh['link.loadFailed'].replace('{message}', 'offline'))
-  fireEvent.click(screen.getByRole('button', { name: zh['link.retry'] }))
+  fireEvent.click(within(menu).getByRole('menuitem', { name: zh['link.retry'] }))
   expect(input.retry).toHaveBeenCalledOnce()
-  fireEvent.click(screen.getByRole('button', { name: zh['link.later'] }))
-  expect(input.close).toHaveBeenCalledOnce()
-  expect(input.confirm).not.toHaveBeenCalled()
 })
 
-it('shows an empty state when no eligible peer exists', () => {
+it('shows loading and empty states without a Confirm action', () => {
+  const router = id('router')
+  const loading = props({
+    sessionId: router,
+    sessions: [summary(router, 'agent-team-router', { blank: true })],
+    assignments: { status: 'loading', items: [], error: null },
+  })
+  const view = render(<RoleTeamLink {...loading.props} />)
+  let menu = openMenu()
+  expect(within(menu).getByRole('status').textContent).toBe(zh['link.loading'])
+  expect(within(menu).queryByRole('menuitem', { name: zh['link.confirm'] })).toBeNull()
+  view.unmount()
+
+  const empty = props({
+    sessionId: router,
+    sessions: [summary(router, 'agent-team-router', { blank: true })],
+  })
+  render(<RoleTeamLink {...empty.props} />)
+  menu = openMenu()
+  expect(within(menu).getByRole('status').textContent).toBe(zh['link.emptySubagents'])
+  expect(within(menu).queryByRole('menuitem', { name: zh['link.confirm'] })).toBeNull()
+})
+
+it('requests assignments when an eligible Session first renders', async () => {
   const router = id('router')
   const input = props({
     sessionId: router,
     sessions: [summary(router, 'agent-team-router', { blank: true })],
+    assignments: { status: 'idle', items: [], error: null },
   })
   render(<RoleTeamLink {...input.props} />)
-  expect(screen.getByText(zh['link.emptySubagents'])).toBeTruthy()
-  expect(screen.queryByRole('button', { name: zh['link.confirm'] })).toBeNull()
+  await vi.waitFor(() => { expect(input.retry).toHaveBeenCalledOnce() })
 })
 
-it('renders nothing for native, started, or already associated Sessions', () => {
+it('renders nothing for native, started, associated, or archived Sessions', () => {
   const router = id('router')
   const child = id('child')
   const inputs = [

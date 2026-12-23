@@ -1,76 +1,53 @@
-.root {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  box-sizing: border-box;
-  width: 100%;
-  height: 100%;
+/* Agent Team link option at the right of the New Session row, sharing the
+   compact 28px geometry of the adjacent preset and composer controls. */
+.anchor {
+  flex: none;
   min-width: 0;
-  padding: 24px;
-  overflow: auto;
-  color: var(--dsw-alias-label-primary);
-  font-size: 14px;
-  line-height: 1.5;
+  max-width: 100%;
 }
 
-.header {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.title {
-  margin: 0;
-  color: var(--dsw-alias-label-primary);
-  font-size: 16px;
-  line-height: 24px;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
-.description,
-.status,
-.empty,
-.hint {
-  margin: 0;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
-  overflow-wrap: anywhere;
-}
-
-.hint {
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.label {
-  color: var(--dsw-alias-label-secondary);
-  font-size: 13px;
-  line-height: 20px;
-  font-weight: 500;
-}
-
-.select {
-  display: flex;
+.trigger {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  width: 100%;
+  gap: 4px;
+  box-sizing: border-box;
   min-width: 0;
-  font-weight: 400;
+  max-width: 160px;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--dsw-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.selectText {
+@media (hover: hover) {
+  .trigger:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
+.trigger[aria-expanded='true'] {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.trigger:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+.trigger:disabled {
+  color: var(--dsw-alias-label-dimmed);
+  cursor: default;
+}
+
+.triggerLabel {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -79,6 +56,16 @@
 
 .chevron {
   flex: none;
+  color: inherit;
+  transition: transform 120ms ease;
+}
+
+.trigger[aria-expanded='true'] .chevron {
+  transform: rotate(180deg);
+}
+
+.menu {
+  width: min(360px, calc(100vw - 24px));
 }
 
 .menuItem {
@@ -86,7 +73,7 @@
   flex-direction: column;
   gap: 2px;
   min-width: 0;
-  max-width: 280px;
+  white-space: normal;
 }
 
 .menuLabel {
@@ -97,43 +84,43 @@
 }
 
 .menuMeta {
-  color: var(--dsw-alias-label-caption);
+  color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
   line-height: 16px;
   overflow-wrap: anywhere;
 }
 
 .menuMeta code {
-  color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-caption);
   font-family: var(--ds-font-family-code);
   font-size: 12px;
   line-height: 16px;
 }
 
-.notice {
+.status,
+.hint,
+.error {
   margin: 0;
-  padding: 10px 12px;
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-bg-layer-2);
+  padding: 6px 8px;
   color: var(--dsw-alias-label-secondary);
   font-size: 13px;
   line-height: 20px;
   overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.hint {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
 }
 
 .error {
-  margin: 0;
   color: var(--dsw-alias-state-error-primary);
-  font-size: 13px;
-  line-height: 20px;
-  overflow-wrap: anywhere;
 }
 
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: auto;
-  padding-top: 4px;
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
 }

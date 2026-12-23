@@ -1,6 +1,6 @@
 /**
- * New-session Agent Team linking: assignment state, automatic right-sidebar
- * tab visibility, and the confirm transaction that starts the Session.
+ * New-session Agent Team linking: assignment state, archived filtering, and
+ * the confirm transaction that starts the Session.
  */
 
 import type { ClientRemote } from '@deepseek-ai/dsh-api-remotes/client'
@@ -10,28 +10,19 @@ import {
   agentTeamPositionOfRole,
   agentTeamRoleOfPreset,
 } from '@deepseek-ai/dsh-agent-team/client'
-import { createSnapshotStore, type ObservableSnapshot, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import type {
-  ISidebarRight, SidebarRightCloseHandler, SidebarRightOpenTab,
-} from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
+import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { NS } from './locales.ts'
 
-/** Implementation identity for the new-session team-link tab. */
-export const ROLE_TEAM_LINK_ID = '@deepseek-ai/dsh-client-ui-agent-team/link'
-
-/** Page kind for the new-session team-link tab. */
-export const ROLE_TEAM_LINK_KIND = 'agent-team-link'
-
-/** Assignment roster state shared by the link tab and the manual role dialogs. */
+/** Assignment roster state shared by the link menu and the manual role dialogs. */
 export interface RoleTeamAssignmentsState {
   readonly status: 'idle' | 'loading' | 'ready' | 'error'
   readonly items: readonly RoleTeamAssignmentView[]
   readonly error: string | null
 }
 
-/** One selectable Session in the new-session link tab. */
+/** One selectable Session in the new-session link menu. */
 export interface RoleTeamLinkOption {
   readonly sessionId: SessionId
   readonly label: string
@@ -48,10 +39,6 @@ export interface RoleTeamArchiveSource {
 /** Narrow services used by {@link RoleTeamLinkController}. */
 export interface RoleTeamLinkDependencies {
   readonly sessions: Pick<ISessions, 'list' | 'binding'>
-  readonly sidebar: Pick<ISidebarRight, 'mounted' | 'openTab' | 'close'> & {
-    readonly openTabs: ObservableSnapshot<readonly SidebarRightOpenTab[]>
-  }
-  readonly registerCloseHandler: (kind: string, handler: SidebarRightCloseHandler) => () => void
   readonly remote: Pick<ClientRemote['agentTeamRoles'], 'listAssignments' | 'assignSubordinate' | 'unassignSubordinate'>
   /** Optional Workspace state source used to hide archived Sessions from link choices. */
   readonly workspaces?: { readonly list: RoleTeamArchiveSource }
@@ -98,7 +85,7 @@ export function isRoleTeamAssociated(
 }
 
 /**
- * Build the selectable peers for one new-session link tab.
+ * Build the selectable peers for one new-session link menu.
  * @param list - current Session list.
  * @param assignments - current role associations.
  * @param sessionId - Session being created.
@@ -136,25 +123,22 @@ export function roleTeamLinkOptions(
 }
 
 /**
- * Own the assignment cache and the automatic new-session link tab.
+ * Own the assignment cache, archived Session filtering, and confirm transaction.
  */
 export class RoleTeamLinkController {
-  /** Shared assignment state consumed by the tab and role dialogs. */
+  /** Shared assignment state consumed by the link menu and role dialogs. */
   readonly assignments: SnapshotStore<RoleTeamAssignmentsState> = createSnapshotStore(INITIAL_ASSIGNMENTS)
-  /** Archived Session ids shared with the role-link tab. */
+  /** Archived Session ids shared with the role-link menu and dialogs. */
   readonly archivedSessionIds: SnapshotStore<readonly SessionId[]> = createSnapshotStore([])
-  private readonly dismissed = new Set<SessionId>()
-  private readonly programmaticClose = new Set<SessionId>()
   private pending: Promise<void> | undefined
-  private refreshedFor: SessionId | undefined
   private disposed = false
 
   /** @param deps - Client services used by the link flow. */
   constructor(private readonly deps: RoleTeamLinkDependencies) {}
 
   /**
-   * Follow Sessions and mounted surface changes and keep the link tab aligned.
-   * @returns Dispose function that removes every subscription.
+   * Follow archived Session changes and remove stale links from the roster.
+   * @returns Dispose function that removes the archive subscription.
    */
   start(): () => void {
     const workspaces = this.deps.workspaces
@@ -165,29 +149,19 @@ export class RoleTeamLinkController {
       if (next.length === current.length && next.every((id, index) => id === current[index])) return
       this.archivedSessionIds.set([...next])
       const assignments = this.assignments.getSnapshot()
-      if (assignments.status === 'ready') {
-        const archived = new Set(next)
-        const items = assignments.items.filter(item =>
-          !archived.has(item.childId) && !archived.has(item.leaderId))
-        if (items.length !== assignments.items.length) {
-          this.assignments.set({ ...assignments, items })
-          return
-        }
+      if (assignments.status !== 'ready') return
+      const archived = new Set(next)
+      const items = assignments.items.filter(item =>
+        !archived.has(item.childId) && !archived.has(item.leaderId))
+      if (items.length !== assignments.items.length) {
+        this.assignments.set({ ...assignments, items })
       }
-      this.sync()
     }
-    const offs = [
-      this.deps.sessions.list.subscribe(() => { this.sync() }),
-      this.deps.sidebar.mounted.subscribe(() => { this.sync() }),
-      this.assignments.subscribe(() => { this.sync() }),
-      this.deps.registerCloseHandler(ROLE_TEAM_LINK_KIND, (sessionId) => { this.onClose(sessionId) }),
-      ...(workspaces === undefined ? [] : [workspaces.list.subscribe(syncArchived)]),
-    ]
+    const off = workspaces?.list.subscribe(syncArchived)
     syncArchived()
-    this.sync()
     return () => {
       this.disposed = true
-      for (const off of offs.reverse()) off()
+      off?.()
     }
   }
 
@@ -205,7 +179,10 @@ export class RoleTeamLinkController {
         const response = await this.deps.remote.listAssignments()
         if (this.disposed) return
         if (response.ok) {
-          this.assignments.set({ status: 'ready', items: response.value, error: null })
+          const archived = new Set(this.archivedSessionIds.getSnapshot())
+          const items = response.value.filter(item =>
+            !archived.has(item.childId) && !archived.has(item.leaderId))
+          this.assignments.set({ status: 'ready', items, error: null })
           return
         }
         this.assignments.set({ status: 'error', items: previous.items, error: response.error.message })
@@ -341,68 +318,5 @@ export class RoleTeamLinkController {
       if (!response.ok) return response.error.message
     }
     return null
-  }
-
-  private linkTabs(sessionId: SessionId): readonly SidebarRightOpenTab[] {
-    return this.deps.sidebar.openTabs.getSnapshot().filter(tab =>
-      tab.sessionId === sessionId && tab.kind === ROLE_TEAM_LINK_KIND)
-  }
-
-  private closeLinkTabs(sessionId: SessionId, tabs: readonly SidebarRightOpenTab[]): void {
-    if (tabs.length === 0 || this.deps.sidebar.mounted.getSnapshot() !== sessionId) return
-    this.programmaticClose.add(sessionId)
-    try {
-      for (const tab of tabs) this.deps.sidebar.close(tab.tabId)
-    } finally {
-      this.programmaticClose.delete(sessionId)
-    }
-  }
-
-  private onClose(sessionId: SessionId): void {
-    if (this.programmaticClose.has(sessionId)) return
-    const summary = this.deps.sessions.list.getSnapshot().byId[sessionId]
-    if (summary?.blank === true && roleTeamRoleOfSummary(summary) !== undefined) {
-      this.dismissed.add(sessionId)
-    }
-  }
-
-  private sync(): void {
-    if (this.disposed) return
-    const sessions = this.deps.sessions.list.getSnapshot()
-    for (const id of this.dismissed) {
-      const summary = sessions.byId[id]
-      if (summary === undefined || !summary.blank || roleTeamRoleOfSummary(summary) === undefined) {
-        this.dismissed.delete(id)
-      }
-    }
-    const sessionId = this.deps.sidebar.mounted.getSnapshot()
-    if (sessionId === undefined) {
-      this.refreshedFor = undefined
-      return
-    }
-    const summary = sessions.byId[sessionId]
-    const role = roleTeamRoleOfSummary(summary)
-    const open = this.linkTabs(sessionId)
-    if (summary === undefined || !summary.blank || role === undefined
-      || this.archivedSessionIds.getSnapshot().includes(sessionId)) {
-      this.refreshedFor = undefined
-      this.dismissed.delete(sessionId)
-      this.closeLinkTabs(sessionId, open)
-      return
-    }
-    if (this.refreshedFor !== sessionId) {
-      this.refreshedFor = sessionId
-      void this.refresh()
-      return
-    }
-    const state = this.assignments.getSnapshot()
-    if (state.status === 'idle' || state.status === 'loading') return
-    if (state.status === 'ready' && isRoleTeamAssociated(sessionId, role, state.items)) {
-      this.dismissed.delete(sessionId)
-      this.closeLinkTabs(sessionId, open)
-      return
-    }
-    if (this.dismissed.has(sessionId) || open.length > 0) return
-    this.deps.sidebar.openTab(ROLE_TEAM_LINK_KIND)
   }
 }
