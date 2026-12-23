@@ -324,6 +324,16 @@
     },
     {
       "doc": "docs/subsystems/agent-team.md",
+      "symbol": "RoleTeamReportCard",
+      "source": "packages/team/agent-team/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/agent-team.md",
+      "symbol": "TeamReportSnapshot",
+      "source": "packages/team/agent-team/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/agent-team.md",
       "symbol": "RoleTeamAssignmentView",
       "source": "packages/team/agent-team/src/types.ts"
     },

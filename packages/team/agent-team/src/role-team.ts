@@ -16,6 +16,7 @@ import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, MessageId } from '@deepseek-ai/dsh-llm'
 import { joinAssistantStreamText, type AssistantStreamRecord } from '@deepseek-ai/dsh-llm/assistant-stream'
 import type { Session, SessionEvent, SessionId, TurnEndReason } from '@deepseek-ai/dsh-session'
+import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import { SessionQueryError } from '@deepseek-ai/dsh-session-query'
 import type { SessionObservation } from '@deepseek-ai/dsh-session-query'
 import type {} from '@deepseek-ai/dsh-session-title'
@@ -23,16 +24,38 @@ import type {} from '@deepseek-ai/dsh-session-title/types'
 import { defineDomain } from '@deepseek-ai/dsh-storage-domain'
 import type { Domain, DomainTableSpec, KvTable } from '@deepseek-ai/dsh-storage-domain'
 import type {} from '@deepseek-ai/dsh-subagent'
+import type {} from '@deepseek-ai/dsh-token-meter'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type {} from '@deepseek-ai/dsh-workspace'
 import { TeamError } from './error.ts'
+import { TeamJournal } from './journal.ts'
+import { teamProjectionDefinition } from './projection.ts'
 import {
+  teamReportCardOf,
+  teamReportProjectionDefinition,
+  type TeamReportProjectionState,
+} from './report-projection.ts'
+import { DEFAULT_MAX_TASKS, TeamTaskBoard, type TeamTaskAssignee } from './task-board.ts'
+import {
+  type CreateTeamTaskRequest,
   type RoleTeamAssignmentView,
   type RoleTeamContext,
   type RoleTeamDirectoryMember,
   type RoleTeamMember,
+  type SubmitTeamReportRequest,
+  type TeamId,
+  type TeamReportArtifact,
+  type TeamReportBlocker,
+  type TeamReportId,
+  type TeamReportSnapshot,
+  type TeamReportState,
+  type TeamReportVerification,
+  type TeamTaskId,
+  type TeamTaskView,
+  type UpdateTeamTaskRequest,
 } from './types.ts'
 import { AGENT_TEAM_ROUTER_ROLE, agentTeamRoleOfPreset } from './role.ts'
+import { optionalText, requiredText } from './validation.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -104,6 +127,22 @@ interface LastLeaderMessages {
   readonly turn: number
   readonly texts: Set<string>
 }
+
+/**
+ * States delivered to the router immediately and treated as the turn's outcome,
+ * suppressing the plain final-text duplicate. Progress stays on the routing card.
+ */
+const OUTCOME_REPORT_STATES: ReadonlySet<TeamReportState> = new Set([
+  'waiting',
+  'ready',
+  'blocked',
+  'failed',
+  'dropped',
+])
+
+const MAX_REPORT_SUMMARY = 2_000
+const MAX_REPORT_DETAIL = 1_000
+const MAX_REPORT_ITEMS = 20
 
 /** Stop waiting for shared work at cancellation; the shared operation keeps its owner. */
 async function untilAborted<Value>(operation: Promise<Value>, signal: AbortSignal): Promise<Value> {
@@ -209,6 +248,83 @@ function titleText(value: string | null | undefined): string | undefined {
   return text === undefined || text === '' ? undefined : text
 }
 
+/** Bound and normalize one report's verification evidence. */
+function normalizeVerification(values: readonly TeamReportVerification[] | undefined): TeamReportVerification[] {
+  if (values === undefined) return []
+  if (values.length > MAX_REPORT_ITEMS) {
+    throw new TeamError(`verification supports at most ${MAX_REPORT_ITEMS} entries`, 'TEAM_INVALID_ARGUMENT')
+  }
+  return values.map((entry, index) => {
+    const summary = optionalText(entry.summary, `verification[${index}].summary`, MAX_REPORT_DETAIL)
+    return {
+      command: requiredText(entry.command, `verification[${index}].command`, 500),
+      result: entry.result,
+      ...(summary === undefined ? {} : { summary }),
+    }
+  })
+}
+
+/** Bound and normalize one report's artifact references. */
+function normalizeArtifacts(values: readonly TeamReportArtifact[] | undefined): TeamReportArtifact[] {
+  if (values === undefined) return []
+  if (values.length > MAX_REPORT_ITEMS) {
+    throw new TeamError(`artifacts supports at most ${MAX_REPORT_ITEMS} entries`, 'TEAM_INVALID_ARGUMENT')
+  }
+  return values.map((entry, index) => ({
+    kind: entry.kind,
+    ref: requiredText(entry.ref, `artifacts[${index}].ref`, MAX_REPORT_DETAIL),
+  }))
+}
+
+/** Bound and normalize an optional report blocker. */
+function normalizeBlocker(blocker: TeamReportBlocker | undefined): TeamReportBlocker | undefined {
+  if (blocker === undefined) return undefined
+  const smallestAction = optionalText(blocker.smallestAction, 'blocker.smallest_action', 500)
+  return {
+    kind: blocker.kind,
+    detail: requiredText(blocker.detail, 'blocker.detail', MAX_REPORT_DETAIL),
+    neededFrom: blocker.neededFrom,
+    ...(smallestAction === undefined ? {} : { smallestAction }),
+  }
+}
+
+/** Render one committed report as the compact structured message delivered to the router. */
+function reportMessageText(report: TeamReportSnapshot): string {
+  const wire = {
+    report_id: report.id,
+    state: report.state,
+    ...(report.taskId === undefined ? {} : { task_id: report.taskId }),
+    summary: report.summary,
+    ...(report.verification.length === 0
+      ? {}
+      : {
+        verification: report.verification.map(entry => ({
+          command: entry.command,
+          result: entry.result,
+          ...(entry.summary === undefined ? {} : { summary: entry.summary }),
+        })),
+      }),
+    ...(report.artifacts.length === 0
+      ? {}
+      : { artifacts: report.artifacts.map(entry => ({ kind: entry.kind, ref: entry.ref })) }),
+    ...(report.blocker === undefined
+      ? {}
+      : {
+        blocker: {
+          kind: report.blocker.kind,
+          detail: report.blocker.detail,
+          needed_from: report.blocker.neededFrom,
+          ...(report.blocker.smallestAction === undefined
+            ? {}
+            : { smallest_action: report.blocker.smallestAction }),
+        },
+      }),
+    ...(report.nextAction === undefined ? {} : { next_action: report.nextAction }),
+    retryable: report.retryable,
+  }
+  return `Agent ${report.agentRole} (${report.agentId}) submitted a structured report:\n${JSON.stringify(wire)}`
+}
+
 /** Pair a preset id with its role suffix when the preset belongs to the role group. */
 function roleIdentityOfPreset(presetId: string | undefined): RoleSessionIdentity | undefined {
   if (presetId === undefined) return undefined
@@ -219,11 +335,11 @@ function roleIdentityOfPreset(presetId: string | undefined): RoleSessionIdentity
 /**
  * Own durable router-to-subordinate associations for Agent Team role Sessions.
  * The service also lists ordinary role Sessions, carries messages between a
- * router and its direct subordinates, and reports a subordinate's final answer
- * back to its router.
+ * router and its direct subordinates, shares the router's task board, records
+ * typed reports, and reports a subordinate's final answer back to its router.
  */
 export class AgentTeamRoleService extends TypertRemoteService {
-  static inject = ['agents', 'sessionQuery', 'storageDomain']
+  static inject = ['agents', 'sessions', 'sessionQuery', 'sessionProjections', 'storageDomain']
 
   private domain: Domain<typeof agentTeamRoleDomainSpec> | undefined
   private assignments: KvTable<SessionId, RoleTeamAssignmentRecord> | undefined
@@ -232,12 +348,24 @@ export class AgentTeamRoleService extends TypertRemoteService {
   private readonly resumes = new Map<SessionId, Promise<Agent>>()
   private readonly outputs = new Map<SessionId, TurnOutput>()
   private readonly lastLeaderMessages = new Map<SessionId, LastLeaderMessages>()
+  private readonly reportedTurns = new Map<SessionId, number>()
+  private reportProjection: ProjectionHandle<TeamReportProjectionState> | undefined
+  private roleTaskBoard: TeamTaskBoard | undefined
+  private readonly maxTasks: number
   private archiveCleanup: Promise<void> | undefined
   private archiveCleanupPending = false
 
-  /** @param ctx - Host context carrying Agents, Session queries, and domain storage. */
-  constructor(ctx: Context) {
+  /**
+   * @param ctx - Host context carrying Agents, Sessions, projections, and domain storage.
+   * @param config - optional task-board limit shared with the containing Team service.
+   */
+  constructor(ctx: Context, config: { readonly maxTasks?: number } = {}) {
     super(ctx, 'agentTeamRoles')
+    const maxTasks = config.maxTasks ?? DEFAULT_MAX_TASKS
+    if (!Number.isSafeInteger(maxTasks) || maxTasks < 1) {
+      throw new TeamError('maxTasks must be a positive safe integer', 'TEAM_INVALID_CONFIG')
+    }
+    this.maxTasks = maxTasks
   }
 
   protected async [Service.init](): Promise<void> {
@@ -255,13 +383,36 @@ export class AgentTeamRoleService extends TypertRemoteService {
       this.resumes.clear()
       this.outputs.clear()
       this.lastLeaderMessages.clear()
+      this.reportedTurns.clear()
+      this.reportProjection = undefined
+      this.roleTaskBoard = undefined
     }, 'agent-team-roles.domain')
+    const taskProjection = await this.ctx.sessionProjections.register(teamProjectionDefinition)
+    const reportProjection = await this.ctx.sessionProjections.register(teamReportProjectionDefinition)
+    this.reportProjection = reportProjection
+    const journal = new TeamJournal(this.ctx, taskProjection)
+    this.roleTaskBoard = new TeamTaskBoard(this.ctx, journal, this.maxTasks, {
+      requireEnabled: false,
+      resolveOwnerName: (agent) => {
+        const role = this.roleTeamOf(agent)?.role
+        if (role === undefined) {
+          throw new TeamError(
+            'the role-team association changed before the task claim began',
+            'TEAM_ROLE_RELATION_CHANGED',
+          )
+        }
+        return role
+      },
+      resolveAssignee: (root, target, signal) => this.resolveRoleTaskAssignee(root, target, signal),
+    })
     const domain = await this.ctx.storageDomain.open(agentTeamRoleDomainSpec)
     this.domain = domain
     this.assignments = domain.table('assignments')
     if (this.ctx.fiber.uid === null) {
       this.assignments = undefined
       this.domain = undefined
+      this.roleTaskBoard = undefined
+      this.reportProjection = undefined
       await domain.close()
       return
     }
@@ -270,6 +421,7 @@ export class AgentTeamRoleService extends TypertRemoteService {
     this.ctx.on('agent/disposed', ({ agent }) => {
       this.outputs.delete(agent.id)
       this.lastLeaderMessages.delete(agent.id)
+      this.reportedTurns.delete(agent.id)
     })
     this.ctx.on('workspace/session-archived', ({ sessionId }) => {
       this.onSessionArchived(sessionId)
@@ -311,6 +463,7 @@ export class AgentTeamRoleService extends TypertRemoteService {
     for (const [childId, record] of table.entries()) {
       if (childId !== sessionId && record.leaderId !== sessionId) continue
       this.lastLeaderMessages.delete(childId)
+      this.reportedTurns.delete(childId)
       this.notifyRolesChanged(childId, undefined)
     }
     this.scheduleArchivedCleanup(sessionId, table)
@@ -351,6 +504,7 @@ export class AgentTeamRoleService extends TypertRemoteService {
       try {
         await table.delete(childId)
         this.lastLeaderMessages.delete(childId)
+        this.reportedTurns.delete(childId)
       } catch (error: unknown) {
         this.ctx.logger.warn(`Agent Team role association for archived session "${childId}" could not be removed: ${String(error)}`)
       }
@@ -438,6 +592,274 @@ export class AgentTeamRoleService extends TypertRemoteService {
   }
 
   /**
+   * Whether this role Session participates in a router-owned shared task board.
+   * A router always qualifies; a subordinate qualifies only while attached to one.
+   * @param agent - candidate live role Session.
+   * @returns true when task tools should use this role team's router board.
+   */
+  canUseTaskBoard(agent: Agent): boolean {
+    const team = this.roleTeamOf(agent)
+    return team !== undefined && (team.role === AGENT_TEAM_ROUTER_ROLE || team.leader !== undefined)
+  }
+
+  private requireLiveRoleCaller(caller: Agent): RoleTeamContext {
+    if (this.ctx.agents.get(caller.id) !== caller) {
+      throw new TeamError(
+        'Agent Team role task coordination requires the exact live calling session',
+        'TEAM_ROLE_UNAUTHORIZED',
+      )
+    }
+    if (this.isArchived(caller.id)) {
+      throw new TeamError(`session "${caller.id}" is archived`, 'TEAM_ROLE_NOT_MEMBER')
+    }
+    const team = this.roleTeamOf(caller)
+    if (team === undefined) {
+      throw new TeamError(`session "${caller.id}" is not an Agent Team role session`, 'TEAM_ROLE_NOT_MEMBER')
+    }
+    return team
+  }
+
+  private roleTaskBoardOrThrow(): TeamTaskBoard {
+    if (!this.active || this.roleTaskBoard === undefined) {
+      throw new TeamError('Agent Team role task board is unavailable', 'TEAM_ROLE_STORAGE_UNAVAILABLE')
+    }
+    return this.roleTaskBoard
+  }
+
+  private async roleTaskRoot(caller: Agent, signal?: AbortSignal): Promise<Agent> {
+    signal?.throwIfAborted()
+    const team = this.requireLiveRoleCaller(caller)
+    if (team.role === AGENT_TEAM_ROUTER_ROLE) return caller
+    if (team.leader === undefined) {
+      throw new TeamError('attach this role session to a router before using the shared task board', 'TEAM_ROLE_NO_LEADER')
+    }
+    const leaderId = team.leader.sessionId
+    const root = signal === undefined
+      ? await this.resolveAgent(leaderId)
+      : await untilAborted(this.resolveAgent(leaderId), signal)
+    signal?.throwIfAborted()
+    const current = this.roleTeamOf(caller)
+    if (current === undefined || current.role === AGENT_TEAM_ROUTER_ROLE
+      || current.leader?.sessionId !== root.id
+      || this.roleTeamOf(root)?.role !== AGENT_TEAM_ROUTER_ROLE) {
+      throw new TeamError(
+        'the role-team association changed before the task operation began',
+        'TEAM_ROLE_RELATION_CHANGED',
+      )
+    }
+    return root
+  }
+
+  private async roleRouterForReport(
+    caller: Agent,
+    signal?: AbortSignal,
+  ): Promise<{ readonly router: Agent; readonly role: string }> {
+    signal?.throwIfAborted()
+    const team = this.requireLiveRoleCaller(caller)
+    if (team.role === AGENT_TEAM_ROUTER_ROLE) {
+      throw new TeamError('only an attached subordinate role session can submit a report', 'TEAM_ROLE_NOT_SUBORDINATE')
+    }
+    if (team.leader === undefined) {
+      throw new TeamError('attach this role session to a router before submitting a report', 'TEAM_ROLE_NO_LEADER')
+    }
+    const leaderId = team.leader.sessionId
+    const router = signal === undefined
+      ? await this.resolveAgent(leaderId)
+      : await untilAborted(this.resolveAgent(leaderId), signal)
+    signal?.throwIfAborted()
+    const current = this.roleTeamOf(caller)
+    if (current === undefined || current.role === AGENT_TEAM_ROUTER_ROLE
+      || current.leader?.sessionId !== router.id
+      || this.roleTeamOf(router)?.role !== AGENT_TEAM_ROUTER_ROLE) {
+      throw new TeamError(
+        'the role-team association changed before the report was recorded',
+        'TEAM_ROLE_RELATION_CHANGED',
+      )
+    }
+    return { router, role: current.role }
+  }
+
+  private resolveRoleTaskAssignee(
+    root: Agent,
+    target: SessionId,
+    signal?: AbortSignal,
+  ): Promise<TeamTaskAssignee> {
+    signal?.throwIfAborted()
+    if (target === root.id) return Promise.resolve({ ownerId: target, ownerName: AGENT_TEAM_ROUTER_ROLE })
+    const record = this.table().get(target)
+    if (record === undefined || record.leaderId !== root.id || this.isArchived(target)) {
+      throw new TeamError(
+        `agent "${target}" is not an attached subordinate of this role team router`,
+        'TEAM_MEMBER_NOT_FOUND',
+      )
+    }
+    return Promise.resolve({ ownerId: target, ownerName: record.childRole })
+  }
+
+  /**
+   * Resolve a model-supplied task owner for a role-team shared task.
+   * Accepts the router keyword, any member Session id, or a unique direct role name.
+   * @param caller - exact live role Session resolving the owner.
+   * @param value - router keyword, Session id, or unique direct role name.
+   * @param signal - optional cancellation before the lookup completes.
+   * @returns the resolved owner Session identity.
+   */
+  async resolveRoleTaskOwner(caller: Agent, value: string, signal?: AbortSignal): Promise<SessionId> {
+    const root = await this.roleTaskRoot(caller, signal)
+    const name = value.trim()
+    if (name.length === 0) throw new TeamError('owner must be non-empty', 'TEAM_INVALID_ARGUMENT')
+    if (name === AGENT_TEAM_ROUTER_ROLE || name === root.id) return root.id
+    let roleMatch: SessionId | undefined
+    for (const [childId, record] of this.table().entries()) {
+      if (record.leaderId !== root.id || this.isArchived(childId)) continue
+      if (childId === name) return childId
+      if (record.childRole !== name) continue
+      if (roleMatch !== undefined && roleMatch !== childId) {
+        throw new TeamError(
+          `multiple attached subordinates have role "${name}"; pass a session id`,
+          'TEAM_ROLE_AMBIGUOUS',
+        )
+      }
+      roleMatch = childId
+    }
+    if (roleMatch !== undefined) return roleMatch
+    throw new TeamError(
+      `agent "${value}" is not a router or attached subordinate in this role team`,
+      'TEAM_MEMBER_NOT_FOUND',
+    )
+  }
+
+  /**
+   * Create one unowned pending task on the router-owned role-team board.
+   * @param caller - exact live router or attached subordinate.
+   * @param request - task text, blockers, and advisory write scopes.
+   * @param signal - cancellation before the task event is appended.
+   * @returns the revision-one task view.
+   */
+  async createRoleTask(
+    caller: Agent,
+    request: CreateTeamTaskRequest,
+    signal?: AbortSignal,
+  ): Promise<TeamTaskView> {
+    const root = await this.roleTaskRoot(caller, signal)
+    return await this.roleTaskBoardOrThrow().create(caller, root, request, signal)
+  }
+
+  /**
+   * Read one task from the router-owned role-team board, including deleted tombstones.
+   * @param caller - exact live router or attached subordinate.
+   * @param id - Team-local task identity.
+   * @returns the latest task value.
+   */
+  async getRoleTask(caller: Agent, id: TeamTaskId): Promise<TeamTaskView> {
+    const root = await this.roleTaskRoot(caller)
+    return this.roleTaskBoardOrThrow().get(root, id)
+  }
+
+  /**
+   * List current non-deleted tasks on the router-owned role-team board.
+   * @param caller - exact live router or attached subordinate.
+   * @returns detached task views in numeric creation order.
+   */
+  async listRoleTasks(caller: Agent): Promise<TeamTaskView[]> {
+    const root = await this.roleTaskRoot(caller)
+    return this.roleTaskBoardOrThrow().list(root)
+  }
+
+  /**
+   * Apply one authorized compare-and-set mutation to a role-team task.
+   * @param caller - exact live router or attached subordinate.
+   * @param request - task identity, expected revision, action, and action fields.
+   * @param signal - cancellation before the task event is appended.
+   * @returns the committed next task revision.
+   */
+  async updateRoleTask(
+    caller: Agent,
+    request: UpdateTeamTaskRequest,
+    signal?: AbortSignal,
+  ): Promise<TeamTaskView> {
+    const root = await this.roleTaskRoot(caller, signal)
+    return await this.roleTaskBoardOrThrow().update(caller, root, request, signal)
+  }
+
+  /**
+   * Record one typed report in the router Session log and notify the router for decision states.
+   * @param caller - exact live attached subordinate role Session.
+   * @param request - typed report outcome, evidence, blocker, and next action.
+   * @param signal - cancellation before the report event is appended.
+   * @returns the committed report snapshot.
+   * @throws TEAM_REPORT_PERSISTENCE_UNCONFIRMED when the report is visible but durability is unknown.
+   */
+  async submitReport(
+    caller: Agent,
+    request: SubmitTeamReportRequest,
+    signal?: AbortSignal,
+  ): Promise<TeamReportSnapshot> {
+    signal?.throwIfAborted()
+    const summary = requiredText(request.summary, 'summary', MAX_REPORT_SUMMARY)
+    const verification = normalizeVerification(request.verification)
+    const artifacts = normalizeArtifacts(request.artifacts)
+    const blocker = normalizeBlocker(request.blocker)
+    if (request.state === 'blocked' && blocker === undefined) {
+      throw new TeamError('blocked reports require a blocker', 'TEAM_INVALID_ARGUMENT')
+    }
+    const nextAction = optionalText(request.nextAction, 'next_action', MAX_REPORT_SUMMARY)
+    const { router, role } = await this.roleRouterForReport(caller, signal)
+    if (request.taskId !== undefined) {
+      const task = this.roleTaskBoardOrThrow().get(router, request.taskId)
+      if (task.status === 'deleted') {
+        throw new TeamError(`team task "${request.taskId}" is deleted`, 'TEAM_TASK_DELETED')
+      }
+    }
+    if (this.reportProjection === undefined) {
+      throw new TeamError('Agent Team role report projection is unavailable', 'TEAM_ROLE_STORAGE_UNAVAILABLE')
+    }
+    const teamId = brandString<TeamId>(router.id)
+    const report: TeamReportSnapshot = {
+      id: brandString<TeamReportId>(`report-${this.reportProjection.stateOf(router.session).nextReportNumber}`),
+      teamId,
+      agentId: caller.id,
+      agentRole: role,
+      ...(request.taskId === undefined ? {} : { taskId: request.taskId }),
+      state: request.state,
+      summary,
+      verification,
+      artifacts,
+      ...(blocker === undefined ? {} : { blocker }),
+      ...(nextAction === undefined ? {} : { nextAction }),
+      retryable: request.retryable ?? false,
+    }
+    router.session.append('team/report', { version: 1, teamId, report })
+    try {
+      const participated = await this.ctx.sessions.flush(router.session)
+      if (!participated) throw new Error('No session durability listener participated')
+    } catch (error: unknown) {
+      throw new TeamError(
+        `report "${report.id}" is visible, but persistence was not confirmed; inspect the latest report before retrying`,
+        'TEAM_REPORT_PERSISTENCE_UNCONFIRMED',
+        { cause: error },
+      )
+    }
+    if (!OUTCOME_REPORT_STATES.has(report.state)) return report
+    const turn = this.ctx.agents.turnBoundaryOf(caller.session).lastTurn
+    const message = createUserMessage({
+      content: [{ type: 'text', text: reportMessageText(report) }],
+      source: { kind: 'agent-message', form: 'relay', senderSessionId: caller.id },
+    })
+    try {
+      router.steer(message)
+    } catch (error: unknown) {
+      throw new TeamError(
+        `report "${report.id}" is durable, but notifying the router failed: ${error instanceof Error ? error.message : String(error)}`,
+        'TEAM_REPORT_DELIVERY_FAILED',
+        { cause: error },
+      )
+    }
+    if (turn > 0) this.reportedTurns.set(caller.id, turn)
+    return report
+  }
+
+  /**
    * Return every router-to-subordinate association for the owner UI.
    * Associations involving an archived Session are omitted.
    * @returns detached active association views ordered by attachment time and subordinate id.
@@ -469,7 +891,8 @@ export class AgentTeamRoleService extends TypertRemoteService {
         'TEAM_ROLE_UNAUTHORIZED',
       )
     }
-    if (this.isArchived(caller.id) || this.roleOfAgent(caller) === undefined) {
+    const callerRole = this.roleOfAgent(caller)
+    if (this.isArchived(caller.id) || callerRole === undefined) {
       throw new TeamError(`session "${caller.id}" is not an Agent Team role session`, 'TEAM_ROLE_NOT_MEMBER')
     }
     const table = this.table()
@@ -486,6 +909,14 @@ export class AgentTeamRoleService extends TypertRemoteService {
     const records = await this.ctx.sessionQuery.listSessions(signal)
     signal?.throwIfAborted()
     const liveAgents = new Map(this.ctx.agents.list().map(agent => [agent.id, agent] as const))
+    const callerLeaderId = callerRole === AGENT_TEAM_ROUTER_ROLE ? undefined : table.get(caller.id)?.leaderId
+    let reportOwner: Agent | undefined
+    if (callerRole === AGENT_TEAM_ROUTER_ROLE) reportOwner = caller
+    else if (callerLeaderId !== undefined) reportOwner = liveAgents.get(callerLeaderId)
+    const latestReports = reportOwner === undefined || this.reportProjection === undefined
+      ? undefined
+      : this.reportProjection.stateOf(reportOwner.session).latestByAgent
+    const tokenMeter = this.ctx.get('tokenMeter')
     const members: RoleTeamDirectoryMember[] = []
     for (const record of records) {
       signal?.throwIfAborted()
@@ -525,12 +956,24 @@ export class AgentTeamRoleService extends TypertRemoteService {
         ? assignedLeader
         : undefined
       const capabilities = this.capabilitiesOf(descriptions, identity.presetId, role)
+      const pressure = live === undefined || tokenMeter === undefined
+        ? undefined
+        : tokenMeter.contextPressure(live.session)
+      const contextUsedRatio = pressure?.pressureTokens !== undefined
+        && pressure.contextWindow !== undefined
+        && pressure.contextWindow > 0
+        ? pressure.pressureTokens / pressure.contextWindow
+        : undefined
+      const latest = latestReports?.[id]
       members.push({
         sessionId: id,
         role,
         label,
         capabilities,
         ...(leaderId === undefined ? {} : { leaderId }),
+        status: live?.status ?? 'offline',
+        ...(contextUsedRatio === undefined ? {} : { contextUsedRatio }),
+        ...(latest === undefined ? {} : { latestReport: teamReportCardOf(latest) }),
       })
     }
     return members.sort(compareDirectoryMembers)
@@ -624,6 +1067,7 @@ export class AgentTeamRoleService extends TypertRemoteService {
       )
     }
     this.lastLeaderMessages.delete(childSessionId)
+    this.reportedTurns.delete(childSessionId)
     this.notifyRolesChanged(childSessionId, leaderSessionId)
     return assignmentViewOf(childSessionId, record)
   }
@@ -651,6 +1095,7 @@ export class AgentTeamRoleService extends TypertRemoteService {
     }
     if (!removed) return
     this.lastLeaderMessages.delete(childSessionId)
+    this.reportedTurns.delete(childSessionId)
     this.notifyRolesChanged(childSessionId, undefined)
   }
 
@@ -918,6 +1363,7 @@ export class AgentTeamRoleService extends TypertRemoteService {
       case 'turn/start': {
         const role = this.roleOfSession(session)
         if (role !== undefined && role !== AGENT_TEAM_ROUTER_ROLE) {
+          this.reportedTurns.delete(session.id)
           this.outputs.set(session.id, { message: undefined, partial: [] })
         }
         return
@@ -941,6 +1387,11 @@ export class AgentTeamRoleService extends TypertRemoteService {
       case 'turn/end': {
         const current = this.outputs.get(session.id)
         this.outputs.delete(session.id)
+        if (this.reportedTurns.get(session.id) === event.data.turn) {
+          this.reportedTurns.delete(session.id)
+          this.lastLeaderMessages.delete(session.id)
+          return
+        }
         if (current === undefined) return
         const record = this.liveTable()?.get(session.id)
         if (record === undefined) return
@@ -974,7 +1425,7 @@ export class AgentTeamRoleService extends TypertRemoteService {
       const text = textOfContent(content)
       if (text === undefined) return
       if (previous !== undefined && previous.turn === turn && previous.texts.has(text.trim())) return
-      body = `Agent ${record.childRole} (${childId}) completed its turn:\n${text}`
+      body = `Agent ${record.childRole} (${childId}) finished a turn:\n${text}`
     } else if (reason.kind === 'error') {
       body = `Agent ${record.childRole} (${childId}) failed before completing its task. Check its session for details.`
     } else if (reason.kind === 'max-tokens') {

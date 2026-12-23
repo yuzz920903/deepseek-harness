@@ -14,7 +14,7 @@ import SessionQueryEngine from '@deepseek-ai/dsh-session-query'
 import SubagentService from '@deepseek-ai/dsh-subagent'
 import Storage from '@deepseek-ai/dsh-storage'
 import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
-import { renderContextSnapshot } from '@deepseek-ai/dsh-system-prompt'
+import { renderContextSnapshot, renderPrompt } from '@deepseek-ai/dsh-system-prompt'
 import { AgentToolRegistry, ToolStep } from '@deepseek-ai/dsh-tools/pipeline'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { scopeOf } from '@deepseek-ai/dsh-scope'
@@ -319,6 +319,124 @@ describe('role-team model tools', () => {
     expect(renderContextSnapshot(await bare.systemPrompt.assemble({ agent: fakeAgent('plain') }))).toBe('')
   })
 
+  it('shares the role task board and typed reports through the role tools', async () => {
+    const ctx = await setup()
+    const router = await createAgent(ctx, 'coord-router', 'agent-team-router')
+    const developer = await createAgent(ctx, 'coord-developer', 'agent-team-developer')
+    const tester = await createAgent(ctx, 'coord-tester', 'agent-team-tester')
+    const unassigned = await createAgent(ctx, 'coord-unassigned', 'agent-team-developer')
+    let callNumber = 0
+    const call = (name: string, args: Record<string, unknown>, agent: Agent) => executeToolFixture(ctx, {
+      callId: brandString<ToolCallId>(`coord-${name}-${++callNumber}`),
+      name,
+      arguments: args,
+      signal: new AbortController().signal,
+      agent,
+      toolStep: ToolStep.capture(ctx.tools, agent),
+    })
+    const valueOf = (result: { content: readonly { type: string; text?: string }[] }): Record<string, unknown> => {
+      const text = result.content.find(block => block.type === 'text')?.text
+      if (text === undefined) throw new Error('expected text result')
+      return JSON.parse(text) as Record<string, unknown>
+    }
+
+    const routerBefore = await assembly(ctx, router)
+    expect(routerBefore.tools.map(tool => tool.name)).toEqual(expect.arrayContaining([
+      'team_task_create',
+      'team_task_list',
+      'team_task_get',
+      'team_task_update',
+      'team_list_role_sessions',
+    ]))
+    expect(routerBefore.tools.map(tool => tool.name)).not.toContain('team_report')
+    expect(renderPrompt(routerBefore)).toContain('router-led role team')
+    const developerBefore = await assembly(ctx, developer)
+    expect(developerBefore.tools.map(tool => tool.name)).toEqual(['team_list_role_sessions'])
+
+    await ctx.agentTeamRoles.assignSubordinate(router.id, developer.id)
+    await ctx.agentTeamRoles.assignSubordinate(router.id, tester.id)
+    await vi.waitFor(async () => {
+      const names = (await assembly(ctx, developer)).tools.map(tool => tool.name)
+      expect(names).toEqual(expect.arrayContaining([
+        'team_task_create',
+        'team_task_list',
+        'team_task_get',
+        'team_task_update',
+        'team_list_role_sessions',
+        'team_send_message',
+        'team_report',
+      ]))
+    })
+    expect((await assembly(ctx, unassigned)).tools.map(tool => tool.name)).toEqual(['team_list_role_sessions'])
+
+    const createdResult = await call('team_task_create', {
+      subject: 'Implement retry policy',
+      description: 'Add backoff and unit tests.',
+      write_scopes: ['src/retry'],
+    }, router)
+    expect(createdResult.isError).toBe(false)
+    const created = valueOf(createdResult)
+    expect(created).toMatchObject({ id: 'task-1', revision: 1, status: 'pending' })
+    expect(created).not.toHaveProperty('owner')
+
+    const claimed = valueOf(await call('team_task_update', {
+      task_id: 'task-1',
+      expected_revision: 1,
+      action: 'claim',
+    }, developer))
+    expect(claimed).toMatchObject({ owner: 'developer', status: 'in_progress' })
+    const listed = valueOf(await call('team_task_list', { owner: 'tester' }, router))
+    expect(listed).toEqual({ tasks: [] })
+
+    const assigned = valueOf(await call('team_task_update', {
+      task_id: 'task-1',
+      expected_revision: 2,
+      action: 'reassign',
+      owner: 'tester',
+    }, router))
+    expect(assigned).toMatchObject({ owner: 'tester', status: 'in_progress' })
+    const testerList = valueOf(await call('team_task_list', { owner: 'tester' }, router))
+    expect(testerList).toMatchObject({ tasks: [{ id: 'task-1', owner: 'tester' }] })
+    const completed = valueOf(await call('team_task_update', {
+      task_id: 'task-1',
+      expected_revision: 3,
+      action: 'complete',
+    }, tester))
+    expect(completed).toMatchObject({ status: 'completed', owner: 'tester' })
+
+    const blockedMissing = await call('team_report', {
+      state: 'blocked',
+      summary: 'Missing credentials.',
+    }, developer)
+    expect(blockedMissing.isError && blockedMissing.error.info?.code).toBe('INVALID_ARGS')
+    const reportedResult = await call('team_report', {
+      state: 'ready',
+      summary: 'Implemented and verified the retry policy.',
+      task_id: 'task-1',
+      verification: [{ command: 'pnpm test retry', result: 'pass', summary: '12 passed' }],
+      artifacts: [{ kind: 'commit', ref: 'abc123' }],
+    }, developer)
+    expect(reportedResult.isError).toBe(false)
+    expect(valueOf(reportedResult)).toEqual({ report_id: 'report-1', state: 'ready' })
+    await vi.waitFor(() => {
+      expect(router.session.snapshotEvents().some(event =>
+        event.type === 'user/message'
+        && event.data.source.kind === 'agent-message'
+        && event.data.source.senderSessionId === developer.id
+        && event.data.content.some(block => block.type === 'text' && block.text.includes('"report_id":"report-1"')))).toBe(true)
+    })
+    const directory = valueOf(await call('team_list_role_sessions', {}, router))
+    const sessions = directory.sessions as Array<Record<string, unknown>>
+    expect(sessions.find(session => session.session_id === developer.id)).toMatchObject({
+      status: 'idle',
+      latest_report: {
+        report_id: 'report-1',
+        state: 'ready',
+        task_id: 'task-1',
+      },
+    })
+  })
+
   it('validates direct role tool calls without an Agent or role service', async () => {
     const bare = new Context()
     contexts.push(bare)
@@ -326,7 +444,10 @@ describe('role-team model tools', () => {
     registerRoleTeamTools(bare, registry)
     const list = registry.get('team_list_role_sessions')
     const send = registry.get('team_send_message')
-    if (list === undefined || send === undefined) throw new Error('expected role tools to register')
+    const report = registry.get('team_report')
+    if (list === undefined || send === undefined || report === undefined) {
+      throw new Error('expected role tools to register')
+    }
 
     const signal = new AbortController().signal
     const caller = fakeAgent('direct-caller')
@@ -347,6 +468,14 @@ describe('role-team model tools', () => {
       .rejects.toThrow('role must be nonblank when supplied')
     await expect(send.execute({ message: 'hello' }, { agent: caller, signal } as never))
       .rejects.toThrow('team_send_message requires Agent Team role storage')
+    await expect(report.execute({ state: 'progress', summary: 'hello' }, { agent: undefined, signal } as never))
+      .rejects.toThrow('team_report requires a calling agent')
+    await expect(report.execute({ state: 'progress', summary: '   ' }, { agent: caller, signal } as never))
+      .rejects.toThrow('summary must contain non-whitespace text')
+    await expect(report.execute({ state: 'blocked', summary: 'blocked' }, { agent: caller, signal } as never))
+      .rejects.toThrow('blocked reports require blocker')
+    await expect(report.execute({ state: 'progress', summary: 'hello' }, { agent: caller, signal } as never))
+      .rejects.toThrow('team_report requires Agent Team role storage')
 
     const roles = {
       listRoleSessions: vi.fn(async () => [
@@ -360,6 +489,10 @@ describe('role-team model tools', () => {
         },
       ]),
       sendMessage: vi.fn(async () => 'message-id'),
+      submitReport: vi.fn(async () => ({
+        id: brandString<SessionId>('report-1'),
+        state: 'blocked',
+      })),
     }
     bare.provide('agentTeamRoles', roles as never)
     expect(await list.execute({}, { agent: caller, signal } as never)).toEqual({
@@ -376,6 +509,26 @@ describe('role-team model tools', () => {
     })
     await expect(send.execute({ message: 'hello' }, { agent: caller, signal } as never))
       .resolves.toEqual({ message_id: 'message-id' })
+    await expect(report.execute({
+      state: 'blocked',
+      summary: 'Need access.',
+      blocker: {
+        kind: 'permission',
+        detail: 'No credential.',
+        needed_from: 'user',
+        smallest_action: 'Grant access.',
+      },
+    }, { agent: caller, signal } as never)).resolves.toEqual({ report_id: 'report-1', state: 'blocked' })
+    expect(roles.submitReport).toHaveBeenCalledWith(caller, {
+      state: 'blocked',
+      summary: 'Need access.',
+      blocker: {
+        kind: 'permission',
+        detail: 'No credential.',
+        neededFrom: 'user',
+        smallestAction: 'Grant access.',
+      },
+    }, signal)
     expect(roles.sendMessage).toHaveBeenCalledWith(
       caller,
       undefined,

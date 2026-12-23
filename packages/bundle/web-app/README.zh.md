@@ -183,7 +183,7 @@ preset 提供一条目录项。没有其他 skill 的会话还会收到目录的
 
 #### 模型看到什么
 
-`AT-router` 预设使用主 Agent 角色设定，并提供只读文件与搜索工具。`AT-developer` 和 `AT-tester` 预设使用子 Agent 角色设定，并提供代码、Shell、工作区搜索、后台任务、压缩与 Web 工具。每个普通 AT 角色会话收到的运行时上下文都说明其角色与当前直接关系；router 只看到当前已挂载的子 Agent，缺少所需角色时必须报错而不是自行代做，子 Agent 则显示其 router。直接关系会额外提供 `team_send_message`：router 通过 `session_id` 或唯一的 `role` 指定一个直接下属，角色缺失或存在多个匹配时失败。归档会话会将其从当前团队上下文中移除。每个角色会话都可以通过 `team_list_role_sessions` 列出角色群。
+`AT-router` 预设使用主 Agent 角色设定，并提供只读文件与搜索工具。`AT-developer` 和 `AT-tester` 预设使用子 Agent 角色设定，并提供代码、Shell、工作区搜索、后台任务、压缩与 Web 工具。每个普通 AT 角色会话收到的运行时上下文都说明其角色与当前直接关系；router 只看到当前已挂载的子 Agent，缺少所需角色时必须报错而不是自行代做，子 Agent 则显示其 router。直接关系会额外提供 `team_send_message`：router 通过 `session_id` 或唯一的 `role` 指定一个直接下属，角色缺失或存在多个匹配时失败。每个 router 与已挂载下属通过 `team_task_*` 共享 router Session 的任务板，已挂载下属通过 `team_report` 提交类型化进度或结果；决策报告立即送达 router，`progress` 只更新路由卡片。归档会话会将其从当前团队上下文中移除。每个角色会话都可以通过 `team_list_role_sessions` 列出角色群及其实时状态与最新报告。
 
 #### Token 影响
 

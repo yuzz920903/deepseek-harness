@@ -19,6 +19,27 @@ export function requiredText(value: string, field: string, maxLength: number): s
 }
 
 /**
+ * Normalize one optional human-authored string.
+ * @param value - raw optional input value.
+ * @param field - diagnostic field name.
+ * @param maxLength - maximum normalized character count.
+ * @returns trimmed non-empty text, or undefined when absent or blank.
+ */
+export function optionalText(
+  value: string | undefined,
+  field: string,
+  maxLength: number,
+): string | undefined {
+  if (value === undefined) return undefined
+  const text = value.trim()
+  if (text.length === 0) return undefined
+  if (text.length > maxLength) {
+    throw new TeamError(`${field} exceeds ${maxLength} characters`, 'TEAM_INVALID_ARGUMENT')
+  }
+  return text
+}
+
+/**
  * Normalize one workspace-relative path prefix without treating it as a lock.
  * @param value - user-authored path prefix.
  * @returns normalized slash-separated prefix.

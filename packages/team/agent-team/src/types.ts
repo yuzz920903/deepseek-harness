@@ -40,6 +40,82 @@ export function TeamMessageId(id: string): TeamMessageId {
   return id as TeamMessageId
 }
 
+/** Stable identifier for one structured Agent Team report. */
+export type TeamReportId = Branded<'TeamReportId'>
+
+/**
+ * Brand a validated report id.
+ * @param id - Team-local report identity.
+ * @returns the same string branded as a Team report identity.
+ */
+export function TeamReportId(id: string): TeamReportId {
+  return id as TeamReportId
+}
+
+/** Decision state carried by one structured role-team report. */
+export type TeamReportState = 'progress' | 'waiting' | 'ready' | 'blocked' | 'failed' | 'dropped'
+
+/** Reason category for a blocked report. */
+export type TeamReportBlockerKind = 'dependency' | 'permission' | 'decision' | 'environment' | 'other'
+
+/** Party that can remove a blocked report's blocker. */
+export type TeamReportNeededFrom = 'router' | 'user' | 'external'
+
+/** Outcome of one verification command recorded in a report. */
+export type TeamReportVerificationResult = 'pass' | 'fail' | 'not_run'
+
+/** Evidence from one command run while producing a report. */
+export interface TeamReportVerification {
+  readonly command: string
+  readonly result: TeamReportVerificationResult
+  readonly summary?: string
+}
+
+/** Referenced artifact produced by the reporting agent. */
+export type TeamReportArtifactKind = 'branch' | 'commit' | 'file' | 'url' | 'other'
+
+/** Pointer to one artifact produced while completing work. */
+export interface TeamReportArtifact {
+  readonly kind: TeamReportArtifactKind
+  readonly ref: string
+}
+
+/** Actionable blocker carried by a blocked report. */
+export interface TeamReportBlocker {
+  readonly kind: TeamReportBlockerKind
+  readonly detail: string
+  readonly neededFrom: TeamReportNeededFrom
+  readonly smallestAction?: string
+}
+
+/** Complete durable report snapshot stored in the router Session log. */
+export interface TeamReportSnapshot {
+  readonly id: TeamReportId
+  readonly teamId: TeamId
+  readonly agentId: SessionId
+  readonly agentRole: string
+  readonly taskId?: TeamTaskId
+  readonly state: TeamReportState
+  readonly summary: string
+  readonly verification: readonly TeamReportVerification[]
+  readonly artifacts: readonly TeamReportArtifact[]
+  readonly blocker?: TeamReportBlocker
+  readonly nextAction?: string
+  readonly retryable: boolean
+}
+
+/** Input for recording one structured report from an attached role Session. */
+export interface SubmitTeamReportRequest {
+  readonly taskId?: TeamTaskId
+  readonly state: TeamReportState
+  readonly summary: string
+  readonly verification?: readonly TeamReportVerification[]
+  readonly artifacts?: readonly TeamReportArtifact[]
+  readonly blocker?: TeamReportBlocker
+  readonly nextAction?: string
+  readonly retryable?: boolean
+}
+
 /**
  * Teammate lifecycle. Continuable children of the Lead are always `active`;
  * `provisioning` and `failed` appear only in historical roster records.
@@ -127,6 +203,26 @@ export interface RoleTeamContext {
 export interface RoleTeamDirectoryMember extends RoleTeamMember {
   /** Assigned router Session, when this member is attached as a subordinate. */
   readonly leaderId?: SessionId
+  /** Current live runtime state, or offline when no live Agent holds this Session. */
+  readonly status?: RoleTeamMemberStatus
+  /** Prompt pressure divided by the route context window, when both values are known. */
+  readonly contextUsedRatio?: number
+  /** Latest structured report recorded for this member in the caller's team. */
+  readonly latestReport?: RoleTeamReportCard
+}
+
+/** Live runtime state available for one role-team directory member. */
+export type RoleTeamMemberStatus = 'running' | 'idle' | 'offline'
+
+/** Compact latest-report card exposed in the role-team routing directory. */
+export interface RoleTeamReportCard {
+  readonly reportId: TeamReportId
+  readonly state: TeamReportState
+  readonly summary: string
+  readonly taskId?: TeamTaskId
+  readonly nextAction?: string
+  readonly blocker?: TeamReportBlocker
+  readonly retryable: boolean
 }
 
 /** One persisted router-to-subordinate association in the role-team domain. */
@@ -229,6 +325,8 @@ declare module '@deepseek-ai/dsh-session/types' {
     'team/member': { version: 2; teamId: TeamId; member: TeamMemberSnapshot }
     /** Whole shared-task value, stored only in the Team Lead Session. */
     'team/task': { version: 2; teamId: TeamId; task: TeamTaskSnapshot }
+    /** One structured role-team report, stored in the router Session's append-only log. */
+    'team/report': { version: 1; teamId: TeamId; report: TeamReportSnapshot }
     /** Historical mailbox enqueue; new sends use the target Agent inbox. */
     'team/message/queued': { version: 2; teamId: TeamId; message: TeamMessageSnapshot }
     /** Historical acknowledgement that the target Session recorded a queued message. */

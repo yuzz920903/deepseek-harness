@@ -3,20 +3,20 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/team/tool-agent-team/README.md
 /:
-  en: 0e9df36e801a96ce
-  zh: 14037974c43ae032
+  en: 3bff17845340b38c
+  zh: ee3d20f29cc8a23b
 /deepseek-ai-dsh-tool-agent-team:
   en: 533f0cbcca7f6d2e
   zh: df480f25b4808b57
 /deepseek-ai-dsh-tool-agent-team/summary:
-  en: 0362ed69112af490
-  zh: 6a4a2a8f2312e7af
+  en: 98577232c83d50a0
+  zh: e1392dc29147b6b8
 /deepseek-ai-dsh-tool-agent-team/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
 /deepseek-ai-dsh-tool-agent-team/use-this-package:
-  en: b7ce2fbb3ab6a635
-  zh: b115629ed8a04d57
+  en: 92c348508ce09824
+  zh: 8e84ff3a6c73d11c
 /deepseek-ai-dsh-tool-agent-team/use-this-package/when-to-choose-it:
   en: c27d5457e1183675
   zh: 3c36d513e6400446
@@ -24,29 +24,32 @@
   en: ef59c1e6be24bb1f
   zh: bcfeb501de8fa2c7
 /deepseek-ai-dsh-tool-agent-team/use-this-package/what-the-model-can-do:
-  en: d5d2de8a1ef0ce91
-  zh: 7c67f9c2f624717c
+  en: 356e5fb904a4e5ae
+  zh: a81ce5a136874d86
 /deepseek-ai-dsh-tool-agent-team/use-this-package/role-team-discovery-and-messaging:
   en: 809be6ddb9aa7eb2
   zh: a9ccd0bc3881dd1f
+/deepseek-ai-dsh-tool-agent-team/use-this-package/role-team-task-board-and-typed-reports:
+  en: cfaf8b7e43c709bc
+  zh: d8ac34163fd5021d
 /deepseek-ai-dsh-tool-agent-team/use-this-package/what-success-and-failure-look-like:
-  en: ece7e6def6893765
-  zh: fc61ccd3653878cf
+  en: f9e12cba06736018
+  zh: 4cb5b6c1a8eda336
 /deepseek-ai-dsh-tool-agent-team/understand-the-implementation:
   en: 3952eb1d9de1f988
   zh: 789d51b88f41b710
 /deepseek-ai-dsh-tool-agent-team/understand-the-implementation/design-philosophy:
-  en: e4598c03442f5759
-  zh: 1f0f8f7ef194ebbf
+  en: 67307814724a2c8a
+  zh: 2b5269862070279c
 /deepseek-ai-dsh-tool-agent-team/understand-the-implementation/source-map:
-  en: 2cee6b49f30e8639
-  zh: 65017ef7bb6036bb
+  en: 0ffe1678f6ed905c
+  zh: 3f32903cc976264c
 /deepseek-ai-dsh-tool-agent-team/understand-the-implementation/policy-and-tools:
-  en: 59039b321f005650
-  zh: 26ce3df05f52c26f
+  en: 0ab5d089d69ed024
+  zh: eceab5a9f2d1a538
 /deepseek-ai-dsh-tool-agent-team/understand-the-implementation/scoped-registration-and-teardown:
-  en: 6405991c7bd248db
-  zh: 5ad03dcbe2045207
+  en: 7c67217ba02f90f0
+  zh: a5946560f55fd71b
 /deepseek-ai-dsh-tool-agent-team/further-exploration:
   en: 89b8c7d1805da93b
   zh: 230309f91f33ad89
@@ -62,39 +65,42 @@
 /deepseek-ai-dsh-tool-agent-team/model-experience/team-policy-system-prompt/what-the-model-sees/team-policy:
   en: 824ebdbe434d7b6c
   zh: 6a442dbca7cf3625
+/deepseek-ai-dsh-tool-agent-team/model-experience/team-policy-system-prompt/what-the-model-sees/role-team-policy:
+  en: ce56252ee6adc70e
+  zh: cad0ff8915078bb8
 /deepseek-ai-dsh-tool-agent-team/model-experience/team-policy-system-prompt/token-effect:
-  en: 7e2583f482a60938
-  zh: d3e68b204cd3d2b3
+  en: e743b5aa8bd8564c
+  zh: d9d9384d5c3ed72d
 /deepseek-ai-dsh-tool-agent-team/model-experience/team-policy-system-prompt/kv-cache-effect:
-  en: 6723f8e3f2497338
-  zh: ca68851b279362e1
+  en: 016152448e0a4eaa
+  zh: 08352937a6a6e25c
 /deepseek-ai-dsh-tool-agent-team/model-experience/task-tool-schemas:
   en: d6918434714cf05a
   zh: eef799d16e0c8f4b
 /deepseek-ai-dsh-tool-agent-team/model-experience/task-tool-schemas/what-the-model-sees:
-  en: 60ebf4743dac10a4
-  zh: 2543f538b52a2980
+  en: 423f5b68e648d666
+  zh: b914d3e6361901b6
 /deepseek-ai-dsh-tool-agent-team/model-experience/task-tool-schemas/token-effect:
-  en: 36eef5d7c07ed17c
-  zh: 1e85f1118a5a8277
+  en: 1be22abff0b7307c
+  zh: e808d4f847e6eeb3
 /deepseek-ai-dsh-tool-agent-team/model-experience/task-tool-schemas/kv-cache-effect:
-  en: 41bfcd6adb8058f5
-  zh: 73363ee21021a96a
+  en: f5e37b4d6ec942b8
+  zh: 2314a6b34f68abc0
 /deepseek-ai-dsh-tool-agent-team/model-experience/role-tool-schemas:
   en: ebc5a753d8e7617a
   zh: 90f8d264875e07ba
 /deepseek-ai-dsh-tool-agent-team/model-experience/role-tool-schemas/what-the-model-sees:
-  en: 9cb7f5da05d4d274
-  zh: 1bd1c6d191dd7119
+  en: b1184405a1d6804b
+  zh: 02bbdf817f2c2fe9
 /deepseek-ai-dsh-tool-agent-team/model-experience/role-tool-schemas/token-effect:
-  en: 148b4170aff54576
-  zh: f38dc3fa5ab9e6e4
+  en: 9621e6c1c8520d3e
+  zh: 0f6b06a0ce63ac7b
 /deepseek-ai-dsh-tool-agent-team/model-experience/role-tool-schemas/kv-cache-effect:
-  en: 5d64e77baa0d5525
-  zh: c9785d525eaae934
+  en: cffe35ac13b95ed5
+  zh: 9668d448fdf92882
 /deepseek-ai-dsh-tool-agent-team/known-limitations-and-deferred-work:
-  en: 5bf876752025e15f
-  zh: 56d73fe76c9c0d80
+  en: 87b48908d3ec48a4
+  zh: b228919aba86c346
 /deepseek-ai-dsh-tool-agent-team/known-limitations-and-deferred-work/dev-note:
   en: e67f633dc6fe7773
   zh: 3bb0c20c93f16f98

@@ -354,13 +354,56 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'agentTeamRoles',
     summary: 'Own durable router-to-subordinate associations for Agent Team role Sessions.',
-    description: 'Own durable router-to-subordinate associations for Agent Team role Sessions. The service also lists ordinary role Sessions, carries messages between a router and its direct subordinates, and reports a subordinate\'s final answer back to its router.',
+    description: 'Own durable router-to-subordinate associations for Agent Team role Sessions. The service also lists ordinary role Sessions, carries messages between a router and its direct subordinates, shares the router\'s task board, records typed reports, and reports a subordinate\'s final answer back to its router.',
     methods: [
       {
         signature: 'roleTeamOf(agent: Agent): RoleTeamContext | undefined',
         description: 'Read the role relationships visible to one live role Session.',
         parameters: [{ name: 'agent', description: 'Session whose role, assigned router, and direct subordinates are requested.' }],
         returns: 'the current role team context, or undefined for a Session outside the role group.',
+      },
+      {
+        signature: 'canUseTaskBoard(agent: Agent): boolean',
+        description: 'Whether this role Session participates in a router-owned shared task board. A router always qualifies; a subordinate qualifies only while attached to one.',
+        parameters: [{ name: 'agent', description: 'candidate live role Session.' }],
+        returns: 'true when task tools should use this role team\'s router board.',
+      },
+      {
+        signature: 'async resolveRoleTaskOwner(caller: Agent, value: string, signal?: AbortSignal): Promise<SessionId>',
+        description: 'Resolve a model-supplied task owner for a role-team shared task. Accepts the router keyword, any member Session id, or a unique direct role name.',
+        parameters: [{ name: 'caller', description: 'exact live role Session resolving the owner.' }, { name: 'value', description: 'router keyword, Session id, or unique direct role name.' }, { name: 'signal', description: 'optional cancellation before the lookup completes.' }],
+        returns: 'the resolved owner Session identity.',
+      },
+      {
+        signature: 'async createRoleTask( caller: Agent, request: CreateTeamTaskRequest, signal?: AbortSignal, ): Promise<TeamTaskView>',
+        description: 'Create one unowned pending task on the router-owned role-team board.',
+        parameters: [{ name: 'caller', description: 'exact live router or attached subordinate.' }, { name: 'request', description: 'task text, blockers, and advisory write scopes.' }, { name: 'signal', description: 'cancellation before the task event is appended.' }],
+        returns: 'the revision-one task view.',
+      },
+      {
+        signature: 'async getRoleTask(caller: Agent, id: TeamTaskId): Promise<TeamTaskView>',
+        description: 'Read one task from the router-owned role-team board, including deleted tombstones.',
+        parameters: [{ name: 'caller', description: 'exact live router or attached subordinate.' }, { name: 'id', description: 'Team-local task identity.' }],
+        returns: 'the latest task value.',
+      },
+      {
+        signature: 'async listRoleTasks(caller: Agent): Promise<TeamTaskView[]>',
+        description: 'List current non-deleted tasks on the router-owned role-team board.',
+        parameters: [{ name: 'caller', description: 'exact live router or attached subordinate.' }],
+        returns: 'detached task views in numeric creation order.',
+      },
+      {
+        signature: 'async updateRoleTask( caller: Agent, request: UpdateTeamTaskRequest, signal?: AbortSignal, ): Promise<TeamTaskView>',
+        description: 'Apply one authorized compare-and-set mutation to a role-team task.',
+        parameters: [{ name: 'caller', description: 'exact live router or attached subordinate.' }, { name: 'request', description: 'task identity, expected revision, action, and action fields.' }, { name: 'signal', description: 'cancellation before the task event is appended.' }],
+        returns: 'the committed next task revision.',
+      },
+      {
+        signature: 'async submitReport( caller: Agent, request: SubmitTeamReportRequest, signal?: AbortSignal, ): Promise<TeamReportSnapshot>',
+        description: 'Record one typed report in the router Session log and notify the router for decision states.',
+        parameters: [{ name: 'caller', description: 'exact live attached subordinate role Session.' }, { name: 'request', description: 'typed report outcome, evidence, blocker, and next action.' }, { name: 'signal', description: 'cancellation before the report event is appended.' }],
+        returns: 'the committed report snapshot.',
+        throws: ['TEAM_REPORT_PERSISTENCE_UNCONFIRMED when the report is visible but durability is unknown.'],
       },
       {
         signature: '@Remote listAssignments(): Promise<RoleTeamAssignmentView[]>',
@@ -11837,11 +11880,19 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'RoleTeamDirectoryMember',
-    declaration: 'export interface RoleTeamDirectoryMember extends RoleTeamMember {\n    readonly leaderId?: SessionId;\n}',
+    declaration: 'export interface RoleTeamDirectoryMember extends RoleTeamMember {\n    readonly leaderId?: SessionId;\n    readonly status?: RoleTeamMemberStatus;\n    readonly contextUsedRatio?: number;\n    readonly latestReport?: RoleTeamReportCard;\n}',
   },
   {
     name: 'RoleTeamMember',
     declaration: 'export interface RoleTeamMember {\n    readonly sessionId: SessionId;\n    readonly role: string;\n    readonly label: string;\n    readonly capabilities?: string;\n}',
+  },
+  {
+    name: 'RoleTeamMemberStatus',
+    declaration: 'export type RoleTeamMemberStatus = \'running\' | \'idle\' | \'offline\';',
+  },
+  {
+    name: 'RoleTeamReportCard',
+    declaration: 'export interface RoleTeamReportCard {\n    readonly reportId: TeamReportId;\n    readonly state: TeamReportState;\n    readonly summary: string;\n    readonly taskId?: TeamTaskId;\n    readonly nextAction?: string;\n    readonly blocker?: TeamReportBlocker;\n    readonly retryable: boolean;\n}',
   },
   {
     name: 'RpcId',
@@ -13304,6 +13355,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SubagentStopReasonMap {\n    completed: \'completed\';\n    aborted: \'aborted\';\n    error: \'error\';\n    \'max-tokens\': \'max-tokens\';\n    refusal: \'refusal\';\n}',
   },
   {
+    name: 'SubmitTeamReportRequest',
+    declaration: 'export interface SubmitTeamReportRequest {\n    readonly taskId?: TeamTaskId;\n    readonly state: TeamReportState;\n    readonly summary: string;\n    readonly verification?: readonly TeamReportVerification[];\n    readonly artifacts?: readonly TeamReportArtifact[];\n    readonly blocker?: TeamReportBlocker;\n    readonly nextAction?: string;\n    readonly retryable?: boolean;\n}',
+  },
+  {
     name: 'SubprocessCollect',
     declaration: 'export interface SubprocessCollect {\n    maxBytes: number;\n    spill?: {\n        maxBytes: number;\n    };\n}',
   },
@@ -13490,6 +13545,50 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'TableValueOf',
     declaration: 'export type TableValueOf<S extends DomainSpec, N extends keyof S[\'tables\']> = S[\'tables\'][N] extends DomainTableSpec<string, infer V> ? V : never;',
+  },
+  {
+    name: 'TeamId',
+    declaration: 'export type TeamId = Branded<\'TeamId\'>;',
+  },
+  {
+    name: 'TeamReportArtifact',
+    declaration: 'export interface TeamReportArtifact {\n    readonly kind: TeamReportArtifactKind;\n    readonly ref: string;\n}',
+  },
+  {
+    name: 'TeamReportArtifactKind',
+    declaration: 'export type TeamReportArtifactKind = \'branch\' | \'commit\' | \'file\' | \'url\' | \'other\';',
+  },
+  {
+    name: 'TeamReportBlocker',
+    declaration: 'export interface TeamReportBlocker {\n    readonly kind: TeamReportBlockerKind;\n    readonly detail: string;\n    readonly neededFrom: TeamReportNeededFrom;\n    readonly smallestAction?: string;\n}',
+  },
+  {
+    name: 'TeamReportBlockerKind',
+    declaration: 'export type TeamReportBlockerKind = \'dependency\' | \'permission\' | \'decision\' | \'environment\' | \'other\';',
+  },
+  {
+    name: 'TeamReportId',
+    declaration: 'export type TeamReportId = Branded<\'TeamReportId\'>;',
+  },
+  {
+    name: 'TeamReportNeededFrom',
+    declaration: 'export type TeamReportNeededFrom = \'router\' | \'user\' | \'external\';',
+  },
+  {
+    name: 'TeamReportSnapshot',
+    declaration: 'export interface TeamReportSnapshot {\n    readonly id: TeamReportId;\n    readonly teamId: TeamId;\n    readonly agentId: SessionId;\n    readonly agentRole: string;\n    readonly taskId?: TeamTaskId;\n    readonly state: TeamReportState;\n    readonly summary: string;\n    readonly verification: readonly TeamReportVerification[];\n    readonly artifacts: readonly TeamReportArtifact[];\n    readonly blocker?: TeamReportBlocker;\n    readonly nextAction?: string;\n    readonly retryable: boolean;\n}',
+  },
+  {
+    name: 'TeamReportState',
+    declaration: 'export type TeamReportState = \'progress\' | \'waiting\' | \'ready\' | \'blocked\' | \'failed\' | \'dropped\';',
+  },
+  {
+    name: 'TeamReportVerification',
+    declaration: 'export interface TeamReportVerification {\n    readonly command: string;\n    readonly result: TeamReportVerificationResult;\n    readonly summary?: string;\n}',
+  },
+  {
+    name: 'TeamReportVerificationResult',
+    declaration: 'export type TeamReportVerificationResult = \'pass\' | \'fail\' | \'not_run\';',
   },
   {
     name: 'TeamTaskAction',

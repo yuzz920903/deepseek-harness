@@ -1,5 +1,5 @@
 ---
-description: "Coordinate subagents through a durable shared task board and router-led Agent Team role groups."
+description: "Coordinate Agent Teams through a durable shared task board, router-led role groups, and typed reports."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`dsh-agent-team` adds a durable shared task board to an existing subagent tree and stores router-to-subordinate associations between manually created role Sessions. Subagent members use standard subagent tools; role Sessions discover other role Sessions and message their router or direct subordinates through Team tools. Team adds compare-and-set task ownership. Mount `dsh-tool-agent-team` for task tools. Subagent tree members share one checkout.
+`dsh-agent-team` adds a durable shared task board to an existing subagent tree, stores router-to-subordinate associations between manually created role Sessions, and records typed role-team reports. Subagent members use standard subagent tools; role Sessions share the router Session's task board, discover one another, submit structured progress and outcomes, and message their router or direct subordinates through Team tools. Team adds compare-and-set task ownership. Mount `dsh-tool-agent-team` for these tools. Subagent tree members share one checkout.
 
 ## Table of Contents
 
@@ -82,6 +82,14 @@ Sessions created with a shipped AT preset join the role group: `AT-router` (`age
 
 The association is stored in the `agent_team_roles` storage domain, so it survives restart without rewriting either Session log. Archiving a Session removes its associations: an archived subordinate disappears from its router's current context, an archived router leaves its former subordinates without a leader, and unarchiving does not restore the link. Every ordinary AT role Session can list the other role Sessions through `team_list_role_sessions`; the router's runtime context lists every current direct subordinate with its Session id, role, label, and captured capability description, and a subordinate's runtime context names its router. A router whose required role is absent reports the missing role instead of doing that role's work; `team_send_message` with a missing role fails. The [tool package](../tool-agent-team/README.md) owns the model-facing tools and context text.
 
+### Role-team task board and typed reports
+
+A router Session owns the shared task board for its role team through the same `team/task` events and `agentTeam` projection used by subagent trees. The router is the Lead and its attached direct subordinates are the eligible assignees. Members use the four `team_task_*` tools to create, list, read, and update tasks; only the router can reassign. Owner arguments accept a Session id, `"router"`, or a unique direct role name. A cold router is restored before board access, and role-team tasks do not require a saved `team/mode` selection.
+
+An attached subordinate records typed progress and outcomes with `team_report`. Each report is stored as a `team/report` event in the router Session log, and the host-only `teamReports` projection keeps the latest report per reporting agent. `waiting`, `ready`, `blocked`, `failed`, and `dropped` reports reach the router immediately as compact structured `agent-message` notifications; `progress` updates the routing card without waking the router. A blocked report must name the blocker, who can remove it, and optionally the smallest action. Delivered states suppress the duplicate free-text message for that turn.
+
+`team_list_role_sessions` returns routing cards that combine role identity and capabilities, live `running`/`idle`/`offline` status, optional `contextUsedRatio` from token-meter data, and the latest report card. Full report history stays in the router Session's append-only log. The package does not derive a performance score without an independent evaluator.
+
 ### Waiting and interruption
 
 The standard `wait_agent` tool waits for the exact caller’s next-step inbox and works without Team mode; see [subagent controls](../../subagent/tool-subagent-control/README.md#wait_agent). Task changes and Team mode changes do not end waits, add inbox input, or start idle Agents. Use `send_message` when an Agent needs to act on an update.
@@ -110,7 +118,7 @@ The service is built on five commitments:
 - **Durable log, derived state.** The Lead log owns tasks and child catalog facts; each target Agent owns accepted messages.
 - **Explicit authority.** Every service method takes the exact live calling `Agent`; a task owner or the Lead mutates a task, and only the Lead reassigns one.
 - **Bounds that fail loud.** `maxTasks` is a validated deployment value, and exhaustion reports a typed error instead of reusing an id.
-- **Role associations stay ordinary.** Router-led role groups use their own storage domain and leave subagent task boards and Session logs unchanged.
+- **Role coordination reuses Team storage.** Router associations stay in their own domain; role tasks and reports reuse the existing task events, `agentTeam` projection, and Session log.
 
 Task commits stay separate from Agent input waiting; [`wait_agent`](../../subagent/tool-subagent-control/README.md#wait_agent) waits only on the caller’s inbox.
 
@@ -119,11 +127,12 @@ Task commits stay separate from Agent input waiting; [`wait_agent`](../../subage
 | File | Role |
 |---|---|
 | [`src/index.ts`](src/index.ts) | Plugin entry, configuration validation, and task service registration |
-| [`src/role-team.ts`](src/role-team.ts) | Durable role associations, role-group discovery, role context data, ordinary-Session messaging, and automatic reports |
+| [`src/role-team.ts`](src/role-team.ts) | Durable role associations, role-group discovery, role task board, typed reports, ordinary-Session messaging, and automatic fallback reports |
 | [`src/role.ts`](src/role.ts) | Browser-safe AT preset classification and main-agent/subagent position helpers |
-| [`src/task-board.ts`](src/task-board.ts) | Task CAS commands, DAG validation, and derived views |
+| [`src/task-board.ts`](src/task-board.ts) | Task CAS commands, DAG validation, and derived views for subagent and role-team boards |
 | [`src/journal.ts`](src/journal.ts) | Serialized Lead-log transactions and commit notification |
 | [`src/projection.ts`](src/projection.ts) | Replay of saved mode and task records, publishing the `agentTeam` client view |
+| [`src/report-projection.ts`](src/report-projection.ts) | Host-only replay of typed reports, retaining the latest report per reporting agent |
 | [`src/task-view.ts`](src/task-view.ts) | Pure task readiness and write-overlap derivation shared by the task board and client view |
 
 ### Team identity and membership
@@ -132,7 +141,7 @@ The subagent service resolves the exact live caller’s root through `subagents.
 
 ### Task assignees
 
-Reassignment resolves the root or a continuable descendant through the same discovery used by `list_agents`. Historical `team/member` records remain in the Session log and cannot authorize assignment.
+Reassignment resolves the root or a continuable descendant through the same discovery used by `list_agents`. Historical `team/member` records remain in the Session log and cannot authorize assignment. Router-led role teams resolve reassignment targets from current attached direct subordinates; the router may assign to itself, a subordinate Session id, or a unique direct role name.
 
 ### Messages and historical mailbox
 
@@ -140,13 +149,15 @@ Peer messaging, Steer delivery, cold resume, and sender framing belong to the su
 
 ### Shared task board
 
-Tasks are complete versioned snapshots. Mutations require `expectedRevision`; stale updates report `TEAM_TASK_STALE_REVISION`. Numeric `task-<n>` ids stay within the safe-integer range. Deleted tasks remain replay tombstones but do not consume `maxTasks` or appear in `listTasks()`. Normalized workspace-relative `writeScopes` warn about overlapping in-progress work without blocking claims or authorizing writes.
+Tasks are complete versioned snapshots. Mutations require `expectedRevision`; stale updates report `TEAM_TASK_STALE_REVISION`. Numeric `task-<n>` ids stay within the safe-integer range. Deleted tasks remain replay tombstones but do not consume `maxTasks` or appear in `listTasks()`. Normalized workspace-relative `writeScopes` warn about overlapping in-progress work without blocking claims or authorizing writes. The same snapshot, revision, dependency, and write-scope rules apply to a router-owned role-team board stored in the router Session log; it does not require Team mode.
 
 ### Durability model
 
 Team requires `sessionPersistence` before activation. `Service.init` awaits registration of the `agentTeam` projection before publishing service readiness. The journal retains the returned handle and reads task state through `stateOf(session)`; callers use the Team service rather than registering another reader.
 
 Task mutations honor cancellation before appending `team/task` to the exact live root Session, then await the flush. Cancellation cannot retract an appended record. A failed flush or one with no participating listener raises `TEAM_TASK_PERSISTENCE_UNCONFIRMED` with the task id and revision: the task is already visible, but durability is unknown. Read that task before retrying. Task records remain log-only. No committed task or historical payload generation is rewritten.
+
+Role-team reports append one `team/report` event to the router Session and flush before delivery. A failed or unparticipated flush raises `TEAM_REPORT_PERSISTENCE_UNCONFIRMED`; the report is already visible, so inspect the latest report before retrying. Delivery uses the existing `agent-message` relay and never rewrites the report event. The Session append-only log, synchronous `session/event`, and `sessionProjections` drive are the event stream; task and report state are its projections rather than separate stores.
 
 The projection ignores historical roster and mailbox records without validating or retaining their payloads. It stores only the task board, saved mode, and recovery metadata. Version-7 checkpoints without `ownerName` remain usable; suffix replay records names from later task events without backfilling historical tasks. Incompatible projection checkpoints rebuild from the unchanged Session log; see the [upgrade guide](../../../docs/upgrade-guide/v0.2.1-rc.3/team-projection/guide.md).
 
@@ -156,7 +167,7 @@ Unloading the service unregisters the projection. The retained handle remains re
 
 ### Browser projection
 
-The `agentTeam` projection publishes non-deleted task views and any failure beside the last valid state. Historical roster and mailbox records cannot cause a task-board projection failure. A failed projection rejects task reads and mutations with `TeamError` `TEAM_STATE_CORRUPT` without appending task events. Mode selections can still be saved and applied, including disabling Team; the projection failure remains visible. Invalid mode payloads retain the last valid selection and publish a projection failure. The [subsystem reference](../../../docs/subsystems/agent-team.md#web-projection) defines the wire types.
+The `agentTeam` projection publishes non-deleted task views and any failure beside the last valid state. Historical roster and mailbox records cannot cause a task-board projection failure. A failed projection rejects task reads and mutations with `TeamError` `TEAM_STATE_CORRUPT` without appending task events. Mode selections can still be saved and applied, including disabling Team; the projection failure remains visible. Invalid mode payloads retain the last valid selection and publish a projection failure. Role-team tasks publish through the router Session's `agentTeam` projection; `teamReports` is host-only and is not sent to browsers. The [subsystem reference](../../../docs/subsystems/agent-team.md#web-projection) defines the wire types.
 
 The [Web UI](../../client/ui-agent-team/README.md) displays tasks, opens the new-session link picker, and provides Session-menu dialogs for associating role Sessions with routers and removing links. Ordinary subagent navigation owns the member list; task owner labels display the owner's full name, or its Session id when the owner has no name.
 
@@ -164,7 +175,9 @@ The [Web UI](../../client/ui-agent-team/README.md) displays tasks, opens the new
 
 `AgentTeamRoleService` opens the `agent_team_roles` domain and indexes assignments by subordinate Session id. Only ordinary Sessions whose current preset resolves under `agent-team-` or `AT-` can participate; router validation, self-association, and router-as-subordinate rejection run before the durable write. When the optional Workspace registry is composed, the service hides associations involving archived Sessions immediately and removes them from storage after `workspace/session-archived`, keeping recorded links from returning on unarchive. A write emits `agent-team/roles-changed` after durability, and a failing observer is logged without rejecting the committed association.
 
-The service lists other ordinary non-archived role Sessions through `listRoleSessions()`, including each member's role, label, capabilities, and assigned router. It tracks assistant output for a subordinate role Session's open turn and delivers the final text, or a short failure status, to the router as an `agent-message` after the turn ends. It resolves a cold recipient through the Agent registry and preset registry, deduplicating concurrent restorations. Labels and capability text captured by an association are snapshots, so cold runtime context needs no Session read.
+The service lists other ordinary non-archived role Sessions through `listRoleSessions()`, including each member's role, label, capabilities, assigned router, live status, optional context usage ratio, and latest report card. It tracks assistant output for a subordinate role Session's open turn and delivers the final text, or a short failure status, to the router as an `agent-message` after the turn ends. It resolves a cold recipient through the Agent registry and preset registry, deduplicating concurrent restorations. Labels and capability text captured by an association are snapshots, so cold runtime context needs no Session read. `team_report` records typed reports in the router Session and delivers decision states immediately, suppressing the duplicate free-text message for that turn.
+
+The role-team task board reuses `TeamTaskBoard` with the router Session as the board root, role-aware assignee resolution, and no Team mode requirement. Its tasks therefore share the existing `team/task` events and `agentTeam` projection. A cold router is restored through the existing deduplicated role-session resume path before task access. `teamReports` is a host-only projection registered alongside the shared `agentTeam` projection; it retains only the latest report per agent while the full history remains in the router Session log.
 
 </details>
 
@@ -204,15 +217,15 @@ Task records stay outside model history. Task results append after the reusable 
 
 #### What the model sees
 
-Every ordinary AT role Session receives one runtime-context contribution naming its role and current direct relationships. A router also sees each currently attached subordinate's Session id, role, label, and capabilities plus the rule to report a missing role instead of doing that role's work; a subordinate sees its router's Session id, role, label, and capabilities and the rule that final answers arrive automatically. The list updates after attach, detach, or archive. `team_list_role_sessions` returns other ordinary non-archived role Sessions with their roles, labels, capabilities, and assigned routers. `team_send_message` targeting a router accepts `session_id` or a unique `role`; a missing or ambiguous role fails, and messages use the durable `agent-message` relay source. Completed subordinate turns deliver text; non-text assistant blocks and empty turns produce no report.
+Every ordinary AT role Session receives one runtime-context contribution naming its role and current direct relationships, the shared task-board rule, and the `team_report` outcome rule. A router also sees each currently attached subordinate's Session id, role, label, and capabilities plus the rule to report a missing role instead of doing that role's work; a subordinate sees its router's Session id, role, label, and capabilities and the rule that final answers arrive automatically. The list updates after attach, detach, or archive. `team_list_role_sessions` returns routing cards with role, label, capabilities, assigned router, live `running`/`idle`/`offline` status, optional context usage ratio, and the latest report card. `team_task_*` reads and mutates the router-owned task board through the same compact task views as subagent trees. `team_report` records typed progress or outcome; `waiting`, `ready`, `blocked`, `failed`, and `dropped` arrive at the router as compact structured `agent-message` JSON, while `progress` stays on the routing card. `team_send_message` targeting a router accepts `session_id` or a unique `role`; a missing or ambiguous role fails, and messages use the durable `agent-message` relay source. Unreported completed turns deliver final text; non-text assistant blocks and empty turns produce no report.
 
 #### Token effect
 
-The role-team context grows with the router's current direct subordinate count and changes only when that set changes through attach, detach, or archive. `team_list_role_sessions` adds results only when called. Each message and automatic report adds only its own text to the recipient's next model request.
+The role-team context grows with the router's current direct subordinate count and adds one stable task/report guidance line. `team_list_role_sessions` adds routing-card rows only when called; `team_report` adds one compact result, and delivered report messages add their structured JSON only to the router. Each task result adds a compact task view, while unreported turn fallbacks add only their final text.
 
 #### KV Cache effect
 
-The role-team context is a runtime-context snapshot appended after the reusable system prompt and tool schemas; a membership or archive change appends one replacement snapshot. Messages and reports append to recipient history without rewriting earlier prefixes.
+The role-team context is a runtime-context snapshot appended after the reusable system prompt and tool schemas; a membership or archive change appends one replacement snapshot, and live status or latest reports stay out of the snapshot so they do not churn the cached prefix. Messages, task results, and reports append to recipient history without rewriting earlier prefixes.
 
 ## Known Limitations and Deferred Work
 
@@ -233,7 +246,8 @@ These limits describe what a team cannot do yet or what needs special operationa
 - **Role groups are one level deep** — a router cannot be attached as a subordinate; nested routing is not available.
 - **Session deletion is not available** — the product archives Sessions; archiving detaches them from the role group, and unarchiving does not restore the association.
 - **Attached role labels are snapshots** — renaming a Session after attachment does not refresh labels captured in its router’s runtime context until the association is recreated; the live directory reads current titles when available.
-- **Automatic reports are text only** — non-text assistant output and empty turns send no report; failed, token-limited, or blocked turns send a short status line.
+- **No performance profile** — reports are decision snapshots, not scored success rates; without an independent evaluator, the package does not derive an `AgentPerformanceProfile`.
+- **Unreported turns fall back to text** — when a subordinate ends a turn without an outcome report, non-text output and empty turns send nothing; failed, token-limited, or blocked turns send a short status line.
 - **Role messaging is ordinary-Session only** — subagent and side Sessions cannot be attached or addressed by `team_send_message`.
 
 <a id="dev-note"></a>

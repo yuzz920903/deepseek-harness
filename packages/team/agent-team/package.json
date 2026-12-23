@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-agent-team",
-  "description": "Shared task DAG for subagent trees and durable role associations for router-led Agent Team sessions",
+  "description": "Shared task board, typed reports, and durable role associations for Agent Teams",
   "version": "0.3.0-rc.4",
   "publishConfig": {
     "access": "public"
@@ -71,10 +71,14 @@
     "@deepseek-ai/dsh-session-title": "workspace:*",
     "@deepseek-ai/dsh-storage-domain": "workspace:*",
     "@deepseek-ai/dsh-subagent": "workspace:*",
+    "@deepseek-ai/dsh-token-meter": "workspace:*",
     "@deepseek-ai/dsh-typert-protocol": "workspace:*",
     "@deepseek-ai/dsh-workspace": "workspace:*"
   },
   "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-token-meter": {
+      "optional": true
+    },
     "@deepseek-ai/dsh-workspace": {
       "optional": true
     }
@@ -99,6 +103,7 @@
     "@deepseek-ai/dsh-subagent": "workspace:*",
     "@deepseek-ai/dsh-subagent-fork-in-process": "workspace:*",
     "@deepseek-ai/dsh-subagent-spawn-in-process": "workspace:*",
+    "@deepseek-ai/dsh-token-meter": "workspace:*",
     "@deepseek-ai/dsh-commands": "workspace:*",
     "@deepseek-ai/dsh-typert-protocol": "workspace:*",
     "@deepseek-ai/dsh-session-data-persisted": "workspace:*",

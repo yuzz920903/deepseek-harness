@@ -3,23 +3,26 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/subsystems/agent-team.md
 /agent-teams:
-  en: bba58700adac8b93
-  zh: eadf36afc34922b0
+  en: e43ebdb5236bd5c1
+  zh: 3259cebf5798b981
 /agent-teams/identity-and-historical-roster:
-  en: 3a574287e378ecf9
-  zh: 818667289271c1af
+  en: 329f9a5e4d1750be
+  zh: 824dcff9066a3b67
 /agent-teams/messages-and-historical-mailbox:
   en: e50b723dfffd6758
   zh: 6e4d5891b5d913fc
 /agent-teams/shared-task-dag:
-  en: 613adfc0a33ef8c2
-  zh: 3dfc5309978d290a
+  en: dc12f3a73a71354f
+  zh: 20e418614496a68d
 /agent-teams/router-led-role-groups:
-  en: e83a93293d7ec741
-  zh: e3be169e5d89ea46
+  en: f31d3f0fa29552e7
+  zh: 08a3bee2bab61e62
+/agent-teams/role-team-work-coordination:
+  en: d103f447f399dfa7
+  zh: 97a49b5a4e2590b5
 /agent-teams/web-projection:
-  en: a96202e31383a906
-  zh: 16f1474b7509332b
+  en: 959afba66b5a8896
+  zh: 45f258dd28aaeb6f
 /agent-teams/replay:
-  en: 448d32856f87b067
-  zh: 7fafd96314c7e2c5
+  en: 2f18fd019ac73891
+  zh: de6bbb7dddd3112a

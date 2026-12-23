@@ -26,6 +26,7 @@ import {
 import { mountWorkingDirectoryFixture } from '../../../subagent/subagent/tests/working-directory-fixture.ts'
 import TeamService, {
   AgentTeamRoleService,
+  TeamTaskId,
   agentTeamPositionOfRole,
   agentTeamRoleOfPreset,
 } from '../src/index.ts'
@@ -51,14 +52,14 @@ afterEach(async () => {
 async function setup(
   script: ConstructorParameters<typeof MockAdapter>[0] = [],
   pool = new MemoryMediaPool(),
-  options: { readonly workspaceRegistry?: boolean } = {},
+  options: { readonly workspaceRegistry?: boolean; readonly root?: string } = {},
 ) {
   const ctx = new Context()
   contexts.push(ctx)
   await mountAgentLoopTestDependencies(ctx)
   await mountWorkingDirectoryFixture(ctx)
-  const root = mkdtempSync(join(tmpdir(), 'dsh-role-team-'))
-  roots.push(root)
+  const root = options.root ?? mkdtempSync(join(tmpdir(), 'dsh-role-team-'))
+  if (options.root === undefined) roots.push(root)
   await ctx.plugin(JsonlSessionPersistence, { root })
   await ctx.plugin(TestSessionQuery)
   await ctx.plugin(AgentLoop, {})
@@ -1386,5 +1387,263 @@ describe('router-led Agent Team roles', () => {
     child.session.append('turn/start', { turn: 1 })
     child.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
     getSpy.mockRestore()
+  })
+
+  it('shares the router task board across attached role sessions and enforces change authority', async () => {
+    const { ctx } = await setup()
+    await mountPresets(ctx)
+    const router = await createAgent(ctx, 'board-router', 'agent-team-router')
+    const developer = await createAgent(ctx, 'board-developer', 'agent-team-developer')
+    const developerTwo = await createAgent(ctx, 'board-developer-two', 'agent-team-developer')
+    const tester = await createAgent(ctx, 'board-tester', 'agent-team-tester')
+    const unassigned = await createAgent(ctx, 'board-unassigned', 'agent-team-developer')
+    await ctx.agentTeamRoles.assignSubordinate(router.id, developer.id)
+    await ctx.agentTeamRoles.assignSubordinate(router.id, developerTwo.id)
+    await ctx.agentTeamRoles.assignSubordinate(router.id, tester.id)
+
+    expect(ctx.agentTeamRoles.canUseTaskBoard(router)).toBe(true)
+    expect(ctx.agentTeamRoles.canUseTaskBoard(developer)).toBe(true)
+    expect(ctx.agentTeamRoles.canUseTaskBoard(unassigned)).toBe(false)
+    expect(await ctx.agentTeamRoles.resolveRoleTaskOwner(router, 'tester')).toBe(tester.id)
+    expect(await ctx.agentTeamRoles.resolveRoleTaskOwner(router, 'router')).toBe(router.id)
+    await expect(ctx.agentTeamRoles.resolveRoleTaskOwner(router, 'developer'))
+      .rejects.toMatchObject({ code: 'TEAM_ROLE_AMBIGUOUS' })
+    await expect(ctx.agentTeamRoles.resolveRoleTaskOwner(router, 'analyst'))
+      .rejects.toMatchObject({ code: 'TEAM_MEMBER_NOT_FOUND' })
+
+    const created = await ctx.agentTeamRoles.createRoleTask(developer, {
+      subject: 'Implement retry policy',
+      description: 'Add backoff and unit tests.',
+      writeScopes: ['src/retry', 'tests/retry'],
+    })
+    expect(created).toMatchObject({ id: 'task-1', revision: 1, status: 'pending', ready: true })
+    expect((await ctx.agentTeamRoles.listRoleTasks(tester)).map(task => task.id)).toEqual(['task-1'])
+
+    const claimed = await ctx.agentTeamRoles.updateRoleTask(tester, {
+      taskId: created.id,
+      expectedRevision: created.revision,
+      action: 'claim',
+    })
+    expect(claimed).toMatchObject({
+      status: 'in_progress',
+      ownerId: tester.id,
+      ownerName: 'tester',
+    })
+    await expect(ctx.agentTeamRoles.updateRoleTask(tester, {
+      taskId: created.id,
+      expectedRevision: claimed.revision,
+      action: 'reassign',
+      owner: developer.id,
+    })).rejects.toMatchObject({ code: 'TEAM_LEAD_REQUIRED' })
+    const assigned = await ctx.agentTeamRoles.updateRoleTask(router, {
+      taskId: created.id,
+      expectedRevision: claimed.revision,
+      action: 'reassign',
+      owner: developer.id,
+    })
+    expect(assigned).toMatchObject({
+      status: 'in_progress',
+      ownerId: developer.id,
+      ownerName: 'developer',
+    })
+    const completed = await ctx.agentTeamRoles.updateRoleTask(developer, {
+      taskId: created.id,
+      expectedRevision: assigned.revision,
+      action: 'complete',
+    })
+    expect(completed.status).toBe('completed')
+    expect(router.session.snapshotEvents().filter(event => event.type === 'team/task')).toHaveLength(4)
+    expect(ctx.sessionProjections.getProjections(router.session).values.agentTeam).toMatchObject({
+      tasks: [{ id: 'task-1', status: 'completed' }],
+    })
+  })
+
+  it('restores a cold router before reading or mutating the shared role task board', async () => {
+    const { ctx } = await setup()
+    await mountPresets(ctx)
+    const router = await createAgentHandle(ctx, 'cold-board-router', 'agent-team-router')
+    const developer = await createAgent(ctx, 'cold-board-developer', 'agent-team-developer')
+    await ctx.agentTeamRoles.assignSubordinate(router.agent.id, developer.id)
+    const created = await ctx.agentTeamRoles.createRoleTask(router.agent, {
+      subject: 'Cold router task',
+      description: 'Read and claim after router unload.',
+    })
+    materializeSession(router.agent)
+    await router.dispose()
+
+    expect(await ctx.agentTeamRoles.listRoleTasks(developer)).toMatchObject([
+      { id: created.id, status: 'pending', ready: true },
+    ])
+    expect(ctx.agents.get(router.agent.id)).toBeDefined()
+    const claimed = await ctx.agentTeamRoles.updateRoleTask(developer, {
+      taskId: created.id,
+      expectedRevision: created.revision,
+      action: 'claim',
+    })
+    expect(claimed).toMatchObject({ status: 'in_progress', ownerId: developer.id })
+  })
+
+  it('records typed reports in the router log, updates routing cards, and suppresses duplicate final text', async () => {
+    const { ctx } = await setup()
+    await mountPresets(ctx)
+    registerModel(ctx, 'typed-report-router', Array.from({ length: 6 }, () => textResponse('ack')))
+    const router = await createAgent(ctx, 'typed-report-router', 'agent-team-router', {
+      provider: 'typed-report-router',
+      model: 'typed-report-router',
+    })
+    const developer = await createAgent(ctx, 'typed-report-developer', 'agent-team-developer')
+    const unassigned = await createAgent(ctx, 'typed-report-unassigned', 'agent-team-developer')
+    await ctx.agentTeamRoles.assignSubordinate(router.id, developer.id)
+    ctx.provide('tokenMeter', {
+      contextPressure: () => ({ pressureTokens: 25, contextWindow: 100 }),
+    } as never)
+    const task = await ctx.agentTeamRoles.createRoleTask(developer, {
+      subject: 'Report target',
+      description: 'Task referenced by the report.',
+    })
+
+    const progress = await ctx.agentTeamRoles.submitReport(developer, {
+      state: 'progress',
+      summary: 'Implementing the retry policy.',
+    })
+    expect(progress).toMatchObject({
+      id: 'report-1',
+      state: 'progress',
+      agentId: developer.id,
+      agentRole: 'developer',
+    })
+    expect(agentMessages(router, developer.id)).toEqual([])
+    let directory = await ctx.agentTeamRoles.listRoleSessions(router)
+    expect(directory.find(member => member.sessionId === developer.id)).toMatchObject({
+      status: 'idle',
+      contextUsedRatio: 0.25,
+      latestReport: { reportId: 'report-1', state: 'progress' },
+    })
+
+    await expect(ctx.agentTeamRoles.submitReport(developer, {
+      state: 'blocked',
+      summary: 'Missing credentials.',
+    })).rejects.toMatchObject({ code: 'TEAM_INVALID_ARGUMENT' })
+    await expect(ctx.agentTeamRoles.submitReport(developer, {
+      taskId: TeamTaskId('task-99'),
+      state: 'progress',
+      summary: 'Unknown task.',
+    })).rejects.toMatchObject({ code: 'TEAM_TASK_NOT_FOUND' })
+
+    const blocked = await ctx.agentTeamRoles.submitReport(developer, {
+      taskId: task.id,
+      state: 'blocked',
+      summary: 'Unit tests pass; integration needs staging credentials.',
+      verification: [{ command: 'npm test', result: 'pass', summary: '42 tests passed' }],
+      artifacts: [{ kind: 'branch', ref: 'agent/task-1' }],
+      blocker: {
+        kind: 'permission',
+        detail: 'Staging credentials are outside this agent scope.',
+        neededFrom: 'user',
+        smallestAction: 'Grant staging read-only access.',
+      },
+      nextAction: 'Run integration tests after access is granted.',
+      retryable: false,
+    })
+    expect(blocked).toMatchObject({
+      id: 'report-2',
+      state: 'blocked',
+      taskId: task.id,
+      retryable: false,
+    })
+    await waitForAgentMessage(router, '"report_id":"report-2"')
+    const [message] = agentMessages(router, developer.id)
+    expect(message).toContain('"state":"blocked"')
+    expect(message).toContain('"task_id":"task-1"')
+    expect(message).toContain('"needed_from":"user"')
+    expect(message).toContain('"smallest_action":"Grant staging read-only access."')
+    directory = await ctx.agentTeamRoles.listRoleSessions(router)
+    expect(directory.find(member => member.sessionId === developer.id)?.latestReport).toMatchObject({
+      reportId: 'report-2',
+      state: 'blocked',
+      nextAction: 'Run integration tests after access is granted.',
+      blocker: { kind: 'permission', neededFrom: 'user' },
+      retryable: false,
+    })
+
+    developer.session.append('turn/start', { turn: 1 })
+    await ctx.agentTeamRoles.submitReport(developer, {
+      state: 'waiting',
+      summary: 'Waiting for router guidance.',
+    })
+    await waitForAgentMessage(router, '"report_id":"report-3"')
+    developer.session.append('assistant/message', {
+      turn: 1,
+      step: 1,
+      message: assistant([{ type: 'text', text: 'duplicate final text' }]),
+      stream: [],
+    }, { surfaceOp: 'append' })
+    developer.session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })
+    await Promise.resolve()
+    expect(agentMessages(router, developer.id).some(text => text.includes('duplicate final text'))).toBe(false)
+
+    developer.session.append('turn/start', { turn: 2 })
+    developer.session.append('assistant/message', {
+      turn: 2,
+      step: 1,
+      message: assistant([{ type: 'text', text: 'Final result' }]),
+      stream: [],
+    }, { surfaceOp: 'append' })
+    developer.session.append('turn/end', { turn: 2, reason: { kind: 'completed' } })
+    await waitForAgentMessage(router, 'Final result')
+    expect(agentMessages(router, developer.id).some(text => text.includes('finished a turn'))).toBe(true)
+    await expect(ctx.agentTeamRoles.submitReport(unassigned, {
+      state: 'progress',
+      summary: 'No router.',
+    })).rejects.toMatchObject({ code: 'TEAM_ROLE_NO_LEADER' })
+    await expect(ctx.agentTeamRoles.submitReport(router, {
+      state: 'progress',
+      summary: 'Router cannot report upward.',
+    })).rejects.toMatchObject({ code: 'TEAM_ROLE_NOT_SUBORDINATE' })
+  })
+
+  it('restores role tasks and latest report cards after restart', async () => {
+    const pool = new MemoryMediaPool()
+    const first = await setup([], pool)
+    await mountPresets(first.ctx)
+    const router = await createAgent(first.ctx, 'restart-role-router', 'agent-team-router')
+    const developer = await createAgent(first.ctx, 'restart-role-developer', 'agent-team-developer')
+    await first.ctx.agentTeamRoles.assignSubordinate(router.id, developer.id)
+    const task = await first.ctx.agentTeamRoles.createRoleTask(router, {
+      subject: 'Persisted role task',
+      description: 'Survives restart with its report.',
+    })
+    await first.ctx.agentTeamRoles.submitReport(developer, {
+      taskId: task.id,
+      state: 'ready',
+      summary: 'Persisted report.',
+      verification: [{ command: 'pnpm test', result: 'pass' }],
+    })
+    materializeSession(developer)
+    await first.ctx.sessions.flush(developer.session)
+    await first.ctx.sessions.flush(router.session)
+    await first.ctx.fiber.dispose()
+    const firstIndex = contexts.indexOf(first.ctx)
+    if (firstIndex >= 0) contexts.splice(firstIndex, 1)
+
+    const second = await setup([], pool, { root: first.root })
+    await mountPresets(second.ctx)
+    const resume = async (id: SessionId, preset: string) => await second.ctx.agents.resume({
+      resumeSessionId: id,
+      agentOptions: { provider: 'mock', model: 'mock' },
+      setup: async (agentCtx) => { await second.ctx.agentPresets.mount(agentCtx, preset) },
+    })
+    const resumedRouter = await resume(router.id, 'agent-team-router')
+    const resumedDeveloper = await resume(developer.id, 'agent-team-developer')
+    expect(await second.ctx.agentTeamRoles.listRoleTasks(resumedDeveloper.agent)).toMatchObject([
+      { id: task.id, subject: 'Persisted role task', status: 'pending' },
+    ])
+    const directory = await second.ctx.agentTeamRoles.listRoleSessions(resumedRouter.agent)
+    expect(directory.find(member => member.sessionId === developer.id)?.latestReport).toMatchObject({
+      reportId: 'report-1',
+      state: 'ready',
+      summary: 'Persisted report.',
+      taskId: task.id,
+    })
   })
 })

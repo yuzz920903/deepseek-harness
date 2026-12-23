@@ -2,11 +2,11 @@
 
 [English](agent-team.md) | 中文
 
-共享任务板、`router` 领导的角色群、模型工具和 host 适配器共享的类型。[包 README](../../packages/team/agent-team/README.zh.md)负责协调语义；本页记录 [`types.ts`](../../packages/team/agent-team/src/types.ts) 中的持久化和客户端可见形式，以及 [`role.ts`](../../packages/team/agent-team/src/role.ts) 中的 AT 角色分类。
+共享任务板、`router` 领导的角色群、类型化报告、模型工具和 host 适配器共享的类型。[包 README](../../packages/team/agent-team/README.zh.md)负责协调语义；本页记录 [`types.ts`](../../packages/team/agent-team/src/types.ts) 中的持久化和客户端可见形式，以及 [`role.ts`](../../packages/team/agent-team/src/role.ts) 中的 AT 角色分类。
 
 ## 身份与历史名册
 
-`TeamId` 品牌化根 `SessionId`；`TeamTaskId` 使用 `task-<n>`。`TeamMessageId` 和名册记录为历史解码保留。subagent 运行时解析树，并发现任意深度的有效任务所有者；历史名册条目不授予权限。
+`TeamId` 品牌化根 `SessionId`；`TeamTaskId` 使用 `task-<n>`，`TeamReportId` 使用 `report-<n>`。`TeamMessageId` 和名册记录为历史解码保留。subagent 运行时解析树，并发现任意深度的有效任务所有者；历史名册条目不授予权限。
 
 ```ts type-equiv
 /** Historical roster value written by earlier Team builds on every teammate lifecycle change. */
@@ -71,7 +71,7 @@ interface TeamTaskSnapshot {
 }
 ```
 
-`pending` 表示未开始或已释放，`in_progress` 携带负责人，`completed` 满足依赖，`deleted` 是保留的墓碑记录。视图提供 `ownerId`、就绪性和写入范围重叠提示，不改变持久快照。
+`pending` 表示未开始或已释放，`in_progress` 携带负责人，`completed` 满足依赖，`deleted` 是保留的墓碑记录。视图提供 `ownerId`、就绪性和写入范围重叠提示，不改变持久快照。router 领导的角色群复用同一组任务快照、`team/task` 事件与 `agentTeam` 投影共享任务板；router 是 Lead，已挂载的直接下属是可指派成员。
 
 ## `router` 领导的角色群
 
@@ -108,6 +108,12 @@ interface RoleTeamContext {
 interface RoleTeamDirectoryMember extends RoleTeamMember {
   /** Assigned router Session, when this member is attached as a subordinate. */
   readonly leaderId?: SessionId
+  /** Current live runtime state, or offline when no live Agent holds this Session. */
+  readonly status?: RoleTeamMemberStatus
+  /** Prompt pressure divided by the route context window, when both values are known. */
+  readonly contextUsedRatio?: number
+  /** Latest structured report recorded for this member in the caller's team. */
+  readonly latestReport?: RoleTeamReportCard
 }
 ```
 
@@ -137,13 +143,52 @@ interface RoleTeamAssignmentView {
 
 角色 Session 通过运行时上下文接收当前关系；router 只看到已挂载的下属，缺少所需角色时必须报告错误而不是自行代做。每个普通角色会话都可以通过只读的 `team_list_role_sessions` 工具发现其他未归档角色会话，router 可以通过 `session_id` 或唯一的 `role` 指定直接下属，下属轮次完成时的最终答复会以 `agent-message` 投递给其 router。
 
+## 角色群工作协调
+
+router Session 通过子代理树同样使用的 `team/task` 事件与 `agentTeam` 投影，拥有本角色群的共享任务板。router 是 Lead，已挂载的直接下属是可指派成员。每个成员都能通过 `team_task_*` 创建、读取、领取、编辑和完成任务；只有 router 可以改派。所有者参数接受 Session id、`"router"` 或唯一的直接角色名。访问任务板前会恢复冷 router。角色群任务不要求已保存的 `team/mode` 选择。
+
+已挂载的下属使用 `team_report` 记录类型化的进度与结果。每份被接受的报告都作为 `team/report` 事件保存在 router Session 日志中，并折叠到 host-only 的 `teamReports` 投影；该投影只保留每个上报 Agent 的最新报告。`waiting`、`ready`、`blocked`、`failed` 与 `dropped` 会立即以紧凑的结构化 `agent-message` 投递给 router；`progress` 只更新路由卡片，不唤醒 router。阻塞报告必须携带可执行的阻塞项。已立即投递的状态会抑制该轮重复的自由文本完成消息。
+
+`RoleTeamDirectoryMember` 承载路由卡片：角色身份与能力、实时 `status`、可选的 `contextUsedRatio`，以及最新类型化报告。只有 token-meter 数据与路由容量都存在时才计算 `contextUsedRatio`。完整报告历史仍保留在 router Session 的只追加日志中；在没有独立评估器前，本项目不会推导绩效评分。
+
+```ts type-equiv
+/** Compact latest-report card exposed in the role-team routing directory. */
+interface RoleTeamReportCard {
+  readonly reportId: TeamReportId
+  readonly state: TeamReportState
+  readonly summary: string
+  readonly taskId?: TeamTaskId
+  readonly nextAction?: string
+  readonly blocker?: TeamReportBlocker
+  readonly retryable: boolean
+}
+```
+
+```ts type-equiv
+/** Complete durable report snapshot stored in the router Session log. */
+interface TeamReportSnapshot {
+  readonly id: TeamReportId
+  readonly teamId: TeamId
+  readonly agentId: SessionId
+  readonly agentRole: string
+  readonly taskId?: TeamTaskId
+  readonly state: TeamReportState
+  readonly summary: string
+  readonly verification: readonly TeamReportVerification[]
+  readonly artifacts: readonly TeamReportArtifact[]
+  readonly blocker?: TeamReportBlocker
+  readonly nextAction?: string
+  readonly retryable: boolean
+}
+```
+
 <a id="web-projection"></a>
 
 ## Web 投影
 
 `agentTeam.enabled` 提供根 Session 保存的选择。新 Session 默认为 false；`team/mode` 记录显式选择。历史任务在显式选择前视为开启。仅根可调用 `setEnabled`；后代共享该模式。Web 菜单通过 `remote.agentTeams.setEnabled` 调用同一方法，Gateway 将根 Session id 解析为其存活 Agent。模式写入先立即生效，再等待刷盘。Team 工具提供方依据已记录的选择更新整棵树的工具；提示词提供方在求值时读取选择。任务修改在排队操作开始时检查当前模式；已获准的修改可继续完成。模式变更不会结束收件箱等待。刷盘失败时已追加的选择仍然生效；重试相同选择会再次刷盘，不重复追加事件。
 
-根 Session 通过 `SessionProjectionMap.agentTeam` 发布未删除任务视图。`failure` 在最后有效状态旁报告被拒绝的持久化任务或模式记录。历史名册与邮箱记录不参与投影。视图以 Session id 标识每个负责人；任务面板和任务工具显示负责人的 agent 名称，负责人没有名称时显示其 Session id。
+根 Session 通过 `SessionProjectionMap.agentTeam` 发布未删除任务视图。`failure` 在最后有效状态旁报告被拒绝的持久化任务或模式记录。历史名册与邮箱记录不参与投影。视图以 Session id 标识每个负责人；任务面板和任务工具显示负责人的 agent 名称，负责人没有名称时显示其 Session id。角色群 router 拥有的任务通过该 router Session 上同一个 `agentTeam` 投影发布；`teamReports` 仍为 host-only。
 
 ```ts type-equiv
 /** Runtime-enriched task view returned to tools and hosts. */
@@ -178,7 +223,7 @@ interface TeamProjection {
 
 ## 回放
 
-`agentTeam` 投影按 `TeamId` 重放任务记录，并重放 Session 自身的模式选择。subagent 发现负责当前树成员关系，不将继承目录作为权限来源。Session 事件的 `seq` 和 `time` 负责排序和时间。已提交的持久化代次保持不变。[包 README](../../packages/team/agent-team/README.zh.md)定义任务操作和限制。
+`agentTeam` 投影按 `TeamId` 重放任务记录，并重放 Session 自身的模式选择。`teamReports` 为 host-only 投影，重放该 router 所属团队的 `team/report` 事件，并忽略从 fork 父会话继承的报告。subagent 发现负责当前树成员关系，不将继承目录作为权限来源。Session 事件的 `seq` 和 `time` 负责排序和时间。已提交的持久化代次保持不变。[包 README](../../packages/team/agent-team/README.zh.md)定义任务操作和限制。
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -192,7 +237,7 @@ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnp
 
 ### `ctx.agentTeamRoles` — `AgentTeamRoleService`
 
-Own durable router-to-subordinate associations for Agent Team role Sessions. The service also lists ordinary role Sessions, carries messages between a router and its direct subordinates, and reports a subordinate's final answer back to its router.
+Own durable router-to-subordinate associations for Agent Team role Sessions. The service also lists ordinary role Sessions, carries messages between a router and its direct subordinates, shares the router's task board, records typed reports, and reports a subordinate's final answer back to its router.
 
 ```ts cordis-catalog
 /**
@@ -201,6 +246,67 @@ Own durable router-to-subordinate associations for Agent Team role Sessions. The
  * @returns the current role team context, or undefined for a Session outside the role group.
  */
 roleTeamOf(agent: Agent): RoleTeamContext | undefined
+
+/**
+ * Whether this role Session participates in a router-owned shared task board.
+ * A router always qualifies; a subordinate qualifies only while attached to one.
+ * @param agent - candidate live role Session.
+ * @returns true when task tools should use this role team's router board.
+ */
+canUseTaskBoard(agent: Agent): boolean
+
+/**
+ * Resolve a model-supplied task owner for a role-team shared task.
+ * Accepts the router keyword, any member Session id, or a unique direct role name.
+ * @param caller - exact live role Session resolving the owner.
+ * @param value - router keyword, Session id, or unique direct role name.
+ * @param signal - optional cancellation before the lookup completes.
+ * @returns the resolved owner Session identity.
+ */
+async resolveRoleTaskOwner(caller: Agent, value: string, signal?: AbortSignal): Promise<SessionId>
+
+/**
+ * Create one unowned pending task on the router-owned role-team board.
+ * @param caller - exact live router or attached subordinate.
+ * @param request - task text, blockers, and advisory write scopes.
+ * @param signal - cancellation before the task event is appended.
+ * @returns the revision-one task view.
+ */
+async createRoleTask( caller: Agent, request: CreateTeamTaskRequest, signal?: AbortSignal, ): Promise<TeamTaskView>
+
+/**
+ * Read one task from the router-owned role-team board, including deleted tombstones.
+ * @param caller - exact live router or attached subordinate.
+ * @param id - Team-local task identity.
+ * @returns the latest task value.
+ */
+async getRoleTask(caller: Agent, id: TeamTaskId): Promise<TeamTaskView>
+
+/**
+ * List current non-deleted tasks on the router-owned role-team board.
+ * @param caller - exact live router or attached subordinate.
+ * @returns detached task views in numeric creation order.
+ */
+async listRoleTasks(caller: Agent): Promise<TeamTaskView[]>
+
+/**
+ * Apply one authorized compare-and-set mutation to a role-team task.
+ * @param caller - exact live router or attached subordinate.
+ * @param request - task identity, expected revision, action, and action fields.
+ * @param signal - cancellation before the task event is appended.
+ * @returns the committed next task revision.
+ */
+async updateRoleTask( caller: Agent, request: UpdateTeamTaskRequest, signal?: AbortSignal, ): Promise<TeamTaskView>
+
+/**
+ * Record one typed report in the router Session log and notify the router for decision states.
+ * @param caller - exact live attached subordinate role Session.
+ * @param request - typed report outcome, evidence, blocker, and next action.
+ * @param signal - cancellation before the report event is appended.
+ * @returns the committed report snapshot.
+ * @throws TEAM_REPORT_PERSISTENCE_UNCONFIRMED when the report is visible but durability is unknown.
+ */
+async submitReport( caller: Agent, request: SubmitTeamReportRequest, signal?: AbortSignal, ): Promise<TeamReportSnapshot>
 
 /**
  * Return every router-to-subordinate association for the owner UI.

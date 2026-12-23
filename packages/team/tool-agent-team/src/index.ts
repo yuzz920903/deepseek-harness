@@ -4,6 +4,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry'
+import type { SessionId } from '@deepseek-ai/dsh-session'
 import { SubagentError } from '@deepseek-ai/dsh-subagent'
 import type { TeamTaskId, TeamTaskView } from '@deepseek-ai/dsh-agent-team'
 import { defineTool, ToolArgsError, ToolContextUnavailableError } from '@deepseek-ai/dsh-tools'
@@ -12,10 +13,12 @@ import type { InferValue, ValueSchemaSpec } from '@deepseek-ai/dsh-tools'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import {
   hasRoleTeamChannel,
+  hasRoleTeamReportChannel,
   isRoleTeamSession,
   registerRoleTeamContext,
   registerRoleTeamTools,
   ROLE_TEAM_DISCOVERY_TOOL_NAMES,
+  ROLE_TEAM_REPORT_TOOL_NAMES,
   ROLE_TEAM_TOOL_NAMES,
 } from './role-tools.ts'
 
@@ -41,6 +44,13 @@ The Team Lead and all teammates share the same working directory and filesystem.
 Use the names returned by subagent, subagent_fork, or list_agents as owner when assigning or filtering shared tasks. The root can reassign tasks to itself or any continuable descendant; other agents claim ready tasks themselves. Shared-task workflow is list, get, claim with the current revision, perform the work, then complete. Task readiness never starts an owner. The root agent must wait for required teammates before giving the final answer.
 
 Task changes do not end wait_agent calls, add inbox messages, or start idle agents. Use send_message when another agent needs to act on a task.`
+
+/** Model-facing collaboration guidance for a router-led role team sharing its router Session's task board. */
+const ROLE_TEAM_POLICY = `Agent Teams is available in this router-led role team.
+
+The router and its attached role Sessions share the task board stored in the router Session. The router can reassign tasks; every member can create tasks, claim ready tasks, update its own work, and complete verified tasks. Use blocked_by for ordering and write_scopes for advisory file coordination; write scopes are not locks.
+
+Use a session id, "router", or a unique role name as task owner when assigning. Task readiness changes never start an Agent; use team_send_message when another member must act. Attached subordinates report progress and outcomes with team_report; waiting, ready, blocked, failed, and dropped reports reach the router immediately.`
 
 /** One shared task, matching the public `TeamTaskView`. */
 const TASK_VIEW_SCHEMA = {
@@ -125,13 +135,21 @@ export function apply(ctx: Context, config: Config = {}): void {
       return false
     }
   }
+  const roleTaskBoard = (agent: Agent): boolean =>
+    ctx.get('agentTeamRoles')?.canUseTaskBoard(agent) === true
+  const resolveTaskOwner = async (caller: Agent, owner: string, signal: AbortSignal): Promise<SessionId> => {
+    const roles = ctx.get('agentTeamRoles')
+    if (roles?.canUseTaskBoard(caller) === true) return await roles.resolveRoleTaskOwner(caller, owner, signal)
+    return await ctx.subagents.resolveName(caller, owner, signal)
+  }
   const tools = new AgentToolRegistry()
   const sync = (agent: Agent): void => {
-    const names: string[] = []
-    if (enabled(agent)) names.push(...TEAM_TOOL_NAMES)
-    if (isRoleTeamSession(ctx, agent)) names.push(...ROLE_TEAM_DISCOVERY_TOOL_NAMES)
-    if (hasRoleTeamChannel(ctx, agent)) names.push(...ROLE_TEAM_TOOL_NAMES)
-    tools.set(agent, names)
+    const names = new Set<string>()
+    if (enabled(agent) || roleTaskBoard(agent)) for (const name of TEAM_TOOL_NAMES) names.add(name)
+    if (isRoleTeamSession(ctx, agent)) for (const name of ROLE_TEAM_DISCOVERY_TOOL_NAMES) names.add(name)
+    if (hasRoleTeamChannel(ctx, agent)) for (const name of ROLE_TEAM_TOOL_NAMES) names.add(name)
+    if (hasRoleTeamReportChannel(ctx, agent)) for (const name of ROLE_TEAM_REPORT_TOOL_NAMES) names.add(name)
+    tools.set(agent, [...names])
   }
   const syncAll = (): void => { for (const agent of ctx.agents.list()) sync(agent) }
   ctx.on('agent/created', ({ agent }) => { sync(agent) })
@@ -149,7 +167,11 @@ export function apply(ctx: Context, config: Config = {}): void {
     name: 'team:policy',
     retirement: 'The shared task board is no longer available. Its instructions no longer apply.',
     order: ctx.systemPrompt.getSectionOrder('TEAM_POLICY'),
-    text: ({ agent }) => enabled(agent) ? TEAM_POLICY : '',
+    text: ({ agent }) => {
+      if (agent === undefined) return ''
+      if (roleTaskBoard(agent)) return ROLE_TEAM_POLICY
+      return enabled(agent) ? TEAM_POLICY : ''
+    },
   })
   ctx.effect(() => tools.register(defineTool({
     name: 'team_task_create',
@@ -168,12 +190,16 @@ export function apply(ctx: Context, config: Config = {}): void {
     output: jsonOutput(TASK_VIEW_SCHEMA),
     async execute(args, exec) {
       const caller = callingAgent(exec.agent, 'team_task_create')
-      const task = await ctx.agentTeams.createTask(caller, {
+      const request = {
         subject: args.subject,
         description: args.description,
         ...args.blocked_by === undefined ? {} : { blockedBy: args.blocked_by.map(brandString<TeamTaskId>) },
         ...args.write_scopes === undefined ? {} : { writeScopes: args.write_scopes },
-      }, exec.signal)
+      }
+      const roles = ctx.get('agentTeamRoles')
+      const task = roles?.canUseTaskBoard(caller) === true
+        ? await roles.createRoleTask(caller, request, exec.signal)
+        : await ctx.agentTeams.createTask(caller, request, exec.signal)
       return withOwnerName(task)
     },
   })), 'tool-agent-team.team_task_create')
@@ -188,7 +214,10 @@ export function apply(ctx: Context, config: Config = {}): void {
         enum: ['pending', 'in_progress', 'completed'],
         description: 'Optional exact status filter.',
       },
-      owner: { type: 'string', description: 'Optional owner agent name filter; cannot be combined with unowned.' },
+      owner: {
+        type: 'string',
+        description: 'Optional owner filter: an agent name in a subagent tree, or a session id, "router", or unique role name in a role team; cannot be combined with unowned.',
+      },
       unowned: { type: 'boolean', description: 'Filter tasks by whether they have no owner; cannot be combined with owner.' },
       ready: { type: 'boolean', description: 'Optional readiness filter.' },
       cursor: { type: 'integer', description: 'Zero-based result offset. Defaults to 0.' },
@@ -206,8 +235,12 @@ export function apply(ctx: Context, config: Config = {}): void {
       if (args.owner !== undefined && args.unowned !== undefined) throw new ToolArgsError(['owner and unowned filters cannot be combined'])
       const owner = args.owner === undefined
         ? undefined
-        : await ctx.subagents.resolveName(caller, args.owner, exec.signal)
-      const filtered = ctx.agentTeams.listTasks(caller).filter(task =>
+        : await resolveTaskOwner(caller, args.owner, exec.signal)
+      const roles = ctx.get('agentTeamRoles')
+      const tasks = roles?.canUseTaskBoard(caller) === true
+        ? await roles.listRoleTasks(caller)
+        : ctx.agentTeams.listTasks(caller)
+      const filtered = tasks.filter(task =>
         (args.status === undefined || task.status === args.status)
         && (owner === undefined || task.ownerId === owner)
         && (args.unowned === undefined || (task.ownerId === undefined) === args.unowned)
@@ -230,10 +263,14 @@ export function apply(ctx: Context, config: Config = {}): void {
     output: jsonOutput(TASK_VIEW_SCHEMA),
     // Board reads project the Team Lead journal without appending to it.
     isConcurrencySafe: () => true,
-    execute(args, exec) {
+    async execute(args, exec) {
       const caller = callingAgent(exec.agent, 'team_task_get')
-      const task = ctx.agentTeams.getTask(caller, brandString<TeamTaskId>(args.task_id))
-      return Promise.resolve(withOwnerName(task))
+      const taskId = brandString<TeamTaskId>(args.task_id)
+      const roles = ctx.get('agentTeamRoles')
+      const task = roles?.canUseTaskBoard(caller) === true
+        ? await roles.getRoleTask(caller, taskId)
+        : ctx.agentTeams.getTask(caller, taskId)
+      return withOwnerName(task)
     },
   })), 'tool-agent-team.team_task_get')
 
@@ -254,13 +291,16 @@ export function apply(ctx: Context, config: Config = {}): void {
       description: { type: 'string', description: 'Replacement details for edit.' },
       blocked_by: { type: 'array', items: { type: 'string' }, description: 'Complete blocker list for set_dependencies.' },
       write_scopes: { type: 'array', items: { type: 'string' }, description: 'Replacement workspace-relative write scopes for edit. Omit to keep current scopes; [] clears them.' },
-      owner: { type: 'string', description: 'Agent name of the root or any continuable descendant for root-only reassign; omit to unassign.' },
+      owner: {
+        type: 'string',
+        description: 'Owner for root-only reassign: an agent name in a subagent tree, or a session id, "router", or unique role name in a role team; omit to unassign.',
+      },
     },
     output: jsonOutput(TASK_VIEW_SCHEMA),
     async execute(args, exec) {
       const caller = callingAgent(exec.agent, 'team_task_update')
       const taskId = brandString<TeamTaskId>(args.task_id)
-      const task = await ctx.agentTeams.updateTask(caller, {
+      const request = {
         taskId,
         expectedRevision: args.expected_revision,
         action: args.action,
@@ -268,8 +308,12 @@ export function apply(ctx: Context, config: Config = {}): void {
         ...args.description === undefined ? {} : { description: args.description },
         ...args.blocked_by === undefined ? {} : { blockedBy: args.blocked_by.map(brandString<TeamTaskId>) },
         ...args.write_scopes === undefined ? {} : { writeScopes: args.write_scopes },
-        ...args.owner === undefined ? {} : { owner: await ctx.subagents.resolveName(caller, args.owner, exec.signal) },
-      }, exec.signal)
+        ...args.owner === undefined ? {} : { owner: await resolveTaskOwner(caller, args.owner, exec.signal) },
+      }
+      const roles = ctx.get('agentTeamRoles')
+      const task = roles?.canUseTaskBoard(caller) === true
+        ? await roles.updateRoleTask(caller, request, exec.signal)
+        : await ctx.agentTeams.updateTask(caller, request, exec.signal)
       return withOwnerName(task)
     },
   })), 'tool-agent-team.team_task_update')

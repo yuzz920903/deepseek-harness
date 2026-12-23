@@ -26,22 +26,49 @@ const TASK_GRAPH_ERROR_CODES: Record<TeamTaskGraphViolation, string> = {
   cycle: 'TEAM_TASK_DEPENDENCY_CYCLE',
 }
 
+/** Default maximum non-deleted tasks retained by one Team board. */
+export const DEFAULT_MAX_TASKS = 256
+
+/** Validated task owner resolved for root-only reassignment. */
+export interface TeamTaskAssignee {
+  readonly ownerId: SessionId
+  readonly ownerName?: string
+}
+
+/** Optional behavior for a board backed by a non-subagent root, such as a role-team router. */
+export interface TeamTaskBoardOptions {
+  /** Require a saved `team/mode` selection before reads and mutations; defaults to true. */
+  readonly requireEnabled?: boolean
+  /** Resolve the owner name recorded when a member claims a task. */
+  readonly resolveOwnerName?: (caller: Agent) => string | undefined
+  /** Resolve one reassignment target instead of discovering continuable subagent descendants. */
+  readonly resolveAssignee?: (
+    root: Agent,
+    target: SessionId,
+    signal?: AbortSignal,
+  ) => Promise<TeamTaskAssignee>
+}
+
 /** Owns Team task limits, authorization, transitions, and derived views. */
 export class TeamTaskBoard {
   /**
    * @param ctx - subagent discovery for task assignees.
    * @param journal - authoritative Lead-log transaction owner.
    * @param maxTasks - maximum non-deleted tasks retained by one Team.
+   * @param options - optional non-subagent board behavior.
    */
   constructor(
     private readonly ctx: Context,
     private readonly journal: TeamJournal,
     private readonly maxTasks: number,
+    private readonly options: TeamTaskBoardOptions = {},
   ) {}
 
   private state(root: Agent) {
     const state = this.journal.state(root)
-    if (state.enabled !== true) throw new TeamError('enable Agent Teams for this Session before using the task board', 'TEAM_DISABLED')
+    if (this.options.requireEnabled !== false && state.enabled !== true) {
+      throw new TeamError('enable Agent Teams for this Session before using the task board', 'TEAM_DISABLED')
+    }
     return state
   }
 
@@ -150,7 +177,7 @@ export class TeamTaskBoard {
           if (!taskReady(state, current)) {
             throw new TeamError(`team task "${current.id}" has unfinished dependencies; complete them before claiming`, 'TEAM_TASK_BLOCKED')
           }
-          const name = this.ctx.subagents.namesOf(caller).self
+          const name = this.options.resolveOwnerName?.(caller) ?? this.ctx.subagents.namesOf(caller).self
           next = { ...this.withoutOwner(current), status: 'in_progress', ownerId: caller.id,
             ...name === caller.id ? {} : { ownerName: name } }
           break
@@ -233,7 +260,10 @@ export class TeamTaskBoard {
   }
 
   /** Resolve a task owner through the same durable tree used by Agent discovery. */
-  private async resolveAssignee(root: Agent, target: SessionId, signal?: AbortSignal): Promise<{ ownerId: SessionId; ownerName?: string }> {
+  private async resolveAssignee(root: Agent, target: SessionId, signal?: AbortSignal): Promise<TeamTaskAssignee> {
+    if (this.options.resolveAssignee !== undefined) {
+      return await this.options.resolveAssignee(root, target, signal)
+    }
     if (target === root.id) return { ownerId: target, ownerName: this.ctx.subagents.namesOf(root).self }
     const descendants = await this.ctx.subagents.listDescendants(root.id, signal)
     const member = descendants.find(entry => entry.kind !== 'diagnostic' && entry.mode === 'continuable' && entry.id === target)

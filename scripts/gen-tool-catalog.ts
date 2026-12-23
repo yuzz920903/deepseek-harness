@@ -687,9 +687,10 @@ const TOOL_PACKAGES: ToolPackage[] = [
       team_task_update: 'packages/team/tool-agent-team/src/index.ts',
       team_list_role_sessions: 'packages/team/tool-agent-team/src/role-tools.ts',
       team_send_message: 'packages/team/tool-agent-team/src/role-tools.ts',
+      team_report: 'packages/team/tool-agent-team/src/role-tools.ts',
     },
-    requires: ['ctx.tools', 'ctx.systemPrompt', 'ctx.agentTeams', 'ctx.subagents', 'ctx.agentTeamRoles (role discovery and messaging)', 'a calling Agent'],
-    writes: ['tool/call', 'team/task', 'agent/inbox/spliced in the recipient', 'tool/result'],
+    requires: ['ctx.tools', 'ctx.systemPrompt', 'ctx.agentTeams', 'ctx.subagents', 'ctx.agentTeamRoles (role discovery, task board, reports, and messaging)', 'a calling Agent'],
+    writes: ['tool/call', 'team/task', 'team/report', 'agent/inbox/spliced in the recipient', 'tool/result'],
     async mount(ctx) {
       await ctx.plugin(AgentRegistry)
       await ctx.plugin(SessionStore)
@@ -699,7 +700,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
       await ctx.plugin(ToolTeam)
     },
     note:
-      'Four task-board tools share the subagent tree’s root Session when Team mode is enabled. Every ordinary `agent-team-*` role Session receives `team_list_role_sessions`; role Sessions attached to a router or with direct subordinates also receive `team_send_message`. Unassigned role Sessions cannot send role messages, and non-role Sessions receive none of these role tools.',
+      'Four task-board tools share the subagent tree’s root Session when Team mode is enabled, or a role team’s router Session. Every ordinary `agent-team-*` role Session receives `team_list_role_sessions`; role Sessions attached to a router or with direct subordinates also receive `team_send_message`, and attached subordinates receive `team_report`. Unassigned role Sessions cannot send role messages or submit reports, and non-role Sessions receive none of these role tools.',
   },
   {
     pkg: '@deepseek-ai/dsh-tool-todo',

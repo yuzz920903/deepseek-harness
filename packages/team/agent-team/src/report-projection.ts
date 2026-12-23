@@ -1,0 +1,152 @@
+/** Host-only projection of structured role-team reports stored in the router Session log. */
+
+import { z } from 'zod'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { SessionEvent, SessionHeader, SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session'
+import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
+import type {
+  RoleTeamReportCard,
+  TeamId,
+  TeamReportId,
+  TeamReportSnapshot,
+  TeamTaskId,
+} from './types.ts'
+
+const nonNegativeSafeInteger = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
+const positiveSafeInteger = nonNegativeSafeInteger.min(1)
+const sessionIdSchema = z.string().min(1).transform(value => brandString<SessionId>(value))
+const teamIdSchema = z.string().min(1).transform(value => brandString<TeamId>(value))
+const numericTaskIdPattern = /^task-(\d+)$/u
+const numericReportIdPattern = /^report-(\d+)$/u
+const teamTaskIdSchema = z.string().min(1).refine((value) => {
+  const match = numericTaskIdPattern.exec(value)
+  return match === null || Number.isSafeInteger(Number(match[1]))
+}, { message: 'numeric task id suffix must be a safe integer' }).transform(value => brandString<TeamTaskId>(value))
+const teamReportIdSchema = z.string().min(1).refine((value) => {
+  const match = numericReportIdPattern.exec(value)
+  return match !== null && Number.isSafeInteger(Number(match[1]))
+}, { message: 'report id must use report-<n> with a safe integer' }).transform(value => brandString<TeamReportId>(value))
+
+const verificationSchema = z.object({
+  command: z.string(),
+  result: z.enum(['pass', 'fail', 'not_run']),
+  summary: z.string().optional(),
+}).strict()
+
+const artifactSchema = z.object({
+  kind: z.enum(['branch', 'commit', 'file', 'url', 'other']),
+  ref: z.string(),
+}).strict()
+
+const blockerSchema = z.object({
+  kind: z.enum(['dependency', 'permission', 'decision', 'environment', 'other']),
+  detail: z.string(),
+  neededFrom: z.enum(['router', 'user', 'external']),
+  smallestAction: z.string().optional(),
+}).strict()
+
+const teamReportSnapshotSchema = z.object({
+  id: teamReportIdSchema,
+  teamId: teamIdSchema,
+  agentId: sessionIdSchema,
+  agentRole: z.string().min(1),
+  taskId: teamTaskIdSchema.optional(),
+  state: z.enum(['progress', 'waiting', 'ready', 'blocked', 'failed', 'dropped']),
+  summary: z.string(),
+  verification: z.array(verificationSchema),
+  artifacts: z.array(artifactSchema),
+  blocker: blockerSchema.optional(),
+  nextAction: z.string().optional(),
+  retryable: z.boolean(),
+}).strict().refine(report => report.state !== 'blocked' || report.blocker !== undefined, {
+  message: 'blocked reports require a blocker',
+}) as z.ZodType<TeamReportSnapshot>
+
+const teamReportEventSelectorSchema = z.object({
+  version: nonNegativeSafeInteger,
+  teamId: teamIdSchema,
+}).loose()
+
+const teamReportEventSchema = z.object({
+  version: z.literal(1),
+  teamId: teamIdSchema,
+  report: teamReportSnapshotSchema,
+}).strict()
+
+/** Checkpoint-safe report state owned by one router Session. */
+export interface TeamReportProjectionState {
+  readonly id: TeamId
+  readonly nextReportNumber: number
+  readonly latestByAgent: Readonly<Record<string, TeamReportSnapshot>>
+}
+
+const teamReportProjectionEntrySchema = z.object({
+  id: teamIdSchema,
+  nextReportNumber: positiveSafeInteger,
+  latestByAgent: z.record(z.string(), teamReportSnapshotSchema),
+}).strict() as z.ZodType<TeamReportProjectionState>
+
+/** Extract the numeric suffix of a validated report id. */
+function reportNumber(id: TeamReportId): number {
+  const match = numericReportIdPattern.exec(id)
+  /* v8 ignore next -- teamReportIdSchema validated this id before the projection reads it. */
+  if (match === null) throw new Error(`invalid report id "${id}"`)
+  return Number(match[1])
+}
+
+/** Fold one committed report event for the router Session's own team. */
+function applyReportEvent(state: TeamReportProjectionState, event: SessionEvent): TeamReportProjectionState {
+  if (event.type !== 'team/report') return state
+  try {
+    const selector = teamReportEventSelectorSchema.parse(event.data)
+    if (selector.teamId !== state.id) return state
+    if (selector.version !== 1) {
+      throw new Error(`unsupported Agent Team report version ${String(selector.version)}`)
+    }
+    const { report } = teamReportEventSchema.parse(event.data)
+    const number = reportNumber(report.id)
+    if (number < state.nextReportNumber) {
+      throw new Error(`report "${report.id}" was recorded after a newer report`)
+    }
+    return {
+      ...state,
+      nextReportNumber: number + 1,
+      latestByAgent: { ...state.latestByAgent, [report.agentId]: report },
+    }
+  } catch (error: unknown) {
+    throw new Error('persisted Agent Team report payload is invalid', { cause: error })
+  }
+}
+
+/**
+ * Project the latest structured report for each reporting agent.
+ * Full report history remains in the router Session's append-only event log.
+ */
+export const teamReportProjectionDefinition = {
+  key: 'teamReports',
+  stateVersion: 1,
+  stateSchema: teamReportProjectionEntrySchema,
+  init: (header: SessionHeader, _inheritedEventCount: SessionLogOffset) => ({
+    id: brandString<TeamId>(header.id),
+    nextReportNumber: 1,
+    latestByAgent: {},
+  }),
+  apply: applyReportEvent,
+} satisfies ProjectionDefinition<'teamReports', TeamReportProjectionState>
+
+/**
+ * Reduce a durable report to the compact card carried by role routing entries.
+ * @param report - latest durable report snapshot.
+ * @returns compact routing-card value.
+ */
+export function teamReportCardOf(report: TeamReportSnapshot): RoleTeamReportCard {
+  return {
+    reportId: report.id,
+    state: report.state,
+    summary: report.summary,
+    ...(report.taskId === undefined ? {} : { taskId: report.taskId }),
+    ...(report.nextAction === undefined ? {} : { nextAction: report.nextAction }),
+    ...(report.blocker === undefined ? {} : { blocker: report.blocker }),
+    retryable: report.retryable,
+  }
+}

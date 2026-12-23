@@ -2,11 +2,11 @@
 
 English | [中文](agent-team.zh.md)
 
-Types shared by the shared task board, router-led role groups, model tools, and host adapters. The [package README](../../packages/team/agent-team/README.md) owns coordination semantics; this page records durable and client-visible forms from [`types.ts`](../../packages/team/agent-team/src/types.ts) and the AT role classification in [`role.ts`](../../packages/team/agent-team/src/role.ts).
+Types shared by the shared task board, router-led role groups, typed reports, model tools, and host adapters. The [package README](../../packages/team/agent-team/README.md) owns coordination semantics; this page records durable and client-visible forms from [`types.ts`](../../packages/team/agent-team/src/types.ts) and the AT role classification in [`role.ts`](../../packages/team/agent-team/src/role.ts).
 
 ## Identity and historical roster
 
-`TeamId` brands the root `SessionId`; `TeamTaskId` uses `task-<n>`. `TeamMessageId` and roster records remain for historical decoding. The subagent runtime resolves the tree and discovers eligible task owners at arbitrary depth; historical roster entries grant no authority.
+`TeamId` brands the root `SessionId`; `TeamTaskId` uses `task-<n>`, and `TeamReportId` uses `report-<n>`. `TeamMessageId` and roster records remain for historical decoding. The subagent runtime resolves the tree and discovers eligible task owners at arbitrary depth; historical roster entries grant no authority.
 
 ```ts type-equiv
 /** Historical roster value written by earlier Team builds on every teammate lifecycle change. */
@@ -71,7 +71,7 @@ interface TeamTaskSnapshot {
 }
 ```
 
-`pending` is unstarted or released, `in_progress` carries an owner, `completed` satisfies blockers, and `deleted` is a retained tombstone. Views expose `ownerId`, readiness, and advisory write-scope overlap without changing the durable snapshot.
+`pending` is unstarted or released, `in_progress` carries an owner, `completed` satisfies blockers, and `deleted` is a retained tombstone. Views expose `ownerId`, readiness, and advisory write-scope overlap without changing the durable snapshot. The same task snapshots, `team/task` events, and `agentTeam` projection back a router-led role team's shared board; the router is its Lead and attached direct subordinates are its assignable members.
 
 ## Router-led role groups
 
@@ -108,6 +108,12 @@ interface RoleTeamContext {
 interface RoleTeamDirectoryMember extends RoleTeamMember {
   /** Assigned router Session, when this member is attached as a subordinate. */
   readonly leaderId?: SessionId
+  /** Current live runtime state, or offline when no live Agent holds this Session. */
+  readonly status?: RoleTeamMemberStatus
+  /** Prompt pressure divided by the route context window, when both values are known. */
+  readonly contextUsedRatio?: number
+  /** Latest structured report recorded for this member in the caller's team. */
+  readonly latestReport?: RoleTeamReportCard
 }
 ```
 
@@ -137,13 +143,52 @@ interface RoleTeamAssignmentView {
 
 A role Session receives its current relationships as runtime context; the router sees only attached subordinates and must report a missing role as an error instead of doing that role's work. Every ordinary role Session can discover non-archived others through the read-only `team_list_role_sessions` tool, a router can target a direct subordinate by `session_id` or a unique `role`, and a subordinate’s completed final answer is delivered to its router as an `agent-message`.
 
+## Role-team work coordination
+
+The router Session owns one shared task board for its role team through the same `team/task` events and `agentTeam` projection used by subagent trees. The router is the Lead; attached direct subordinates are the eligible assignees. Every member can create, read, claim, edit, and complete tasks through `team_task_*`; only the router can reassign. Owner arguments accept a Session id, `"router"`, or a unique direct role name. A cold router is restored before board access. Role-team tasks do not require a saved `team/mode` selection.
+
+An attached subordinate records typed progress and outcomes with `team_report`. Each accepted report is stored as a `team/report` event in the router Session log and folded into the host-only `teamReports` projection, which retains the latest report per reporting agent. `waiting`, `ready`, `blocked`, `failed`, and `dropped` reports are delivered immediately to the router as a compact structured `agent-message`; `progress` updates the routing card without waking the router. A blocked report must carry an actionable blocker. Delivered states suppress the plain final-text completion message for that turn.
+
+`RoleTeamDirectoryMember` carries the routing card: role identity and capabilities, live `status`, optional `contextUsedRatio`, and the latest typed report. `contextUsedRatio` is reported only when token-meter data and route capacity are both available. Full report history remains in the router Session's append-only log; the project does not derive a performance score without an independent evaluator.
+
+```ts type-equiv
+/** Compact latest-report card exposed in the role-team routing directory. */
+interface RoleTeamReportCard {
+  readonly reportId: TeamReportId
+  readonly state: TeamReportState
+  readonly summary: string
+  readonly taskId?: TeamTaskId
+  readonly nextAction?: string
+  readonly blocker?: TeamReportBlocker
+  readonly retryable: boolean
+}
+```
+
+```ts type-equiv
+/** Complete durable report snapshot stored in the router Session log. */
+interface TeamReportSnapshot {
+  readonly id: TeamReportId
+  readonly teamId: TeamId
+  readonly agentId: SessionId
+  readonly agentRole: string
+  readonly taskId?: TeamTaskId
+  readonly state: TeamReportState
+  readonly summary: string
+  readonly verification: readonly TeamReportVerification[]
+  readonly artifacts: readonly TeamReportArtifact[]
+  readonly blocker?: TeamReportBlocker
+  readonly nextAction?: string
+  readonly retryable: boolean
+}
+```
+
 <a id="web-projection"></a>
 
 ## Web projection
 
 `agentTeam.enabled` exposes the root Session’s saved selection. New Sessions default to false; `team/mode` records explicit selections. Historical tasks imply enabled until an explicit selection. Only the root can call `setEnabled`; descendants share that mode. The Web menu calls the same method through `remote.agentTeams.setEnabled`, with the root Session id resolved to its live Agent by the Gateway. Mode writes take effect before awaiting persistence. The Team tool provider updates the tree's tools from the logged selection; prompt providers read the selection when evaluated. Task mutations check the current mode when their queued operation starts; admitted mutations may finish. Mode changes do not end inbox waits. A failed flush leaves the appended selection active; retrying the same selection flushes it without a duplicate event.
 
-The root Session publishes non-deleted task views through `SessionProjectionMap.agentTeam`. `failure` reports a rejected persisted task or mode record beside the last valid state. Historical roster and mailbox records are not projected. Views identify every owner by its Session id; the task panel and task tools display the owner's agent name, or the Session id when the owner has no name.
+The root Session publishes non-deleted task views through `SessionProjectionMap.agentTeam`. `failure` reports a rejected persisted task or mode record beside the last valid state. Historical roster and mailbox records are not projected. Views identify every owner by its Session id; the task panel and task tools display the owner's agent name, or the Session id when the owner has no name. Router-owned role-team tasks publish through the same `agentTeam` projection on the router Session; `teamReports` remains host-only.
 
 ```ts type-equiv
 /** Runtime-enriched task view returned to tools and hosts. */
@@ -178,7 +223,7 @@ interface TeamProjection {
 
 ## Replay
 
-The `agentTeam` projection replays task records selected by `TeamId` and the Session’s own mode selections. Subagent discovery owns current tree membership and ignores inherited catalog authority. Session event `seq` and `time` own ordering and timing. Committed durable generations are preserved. The [package README](../../packages/team/agent-team/README.md) defines task operations and limits.
+The `agentTeam` projection replays task records selected by `TeamId` and the Session’s own mode selections. The `teamReports` host-only projection replays `team/report` events for the router's own team and ignores inherited reports from a fork parent. Subagent discovery owns current tree membership and ignores inherited catalog authority. Session event `seq` and `time` own ordering and timing. Committed durable generations are preserved. The [package README](../../packages/team/agent-team/README.md) defines task operations and limits.
 
 <!-- BEGIN GENERATED cordis-surface (gen-cordis-catalog.ts) — do not edit between markers -->
 
@@ -192,7 +237,7 @@ Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnp
 
 ### `ctx.agentTeamRoles` — `AgentTeamRoleService`
 
-Own durable router-to-subordinate associations for Agent Team role Sessions. The service also lists ordinary role Sessions, carries messages between a router and its direct subordinates, and reports a subordinate's final answer back to its router.
+Own durable router-to-subordinate associations for Agent Team role Sessions. The service also lists ordinary role Sessions, carries messages between a router and its direct subordinates, shares the router's task board, records typed reports, and reports a subordinate's final answer back to its router.
 
 ```ts cordis-catalog
 /**
@@ -201,6 +246,67 @@ Own durable router-to-subordinate associations for Agent Team role Sessions. The
  * @returns the current role team context, or undefined for a Session outside the role group.
  */
 roleTeamOf(agent: Agent): RoleTeamContext | undefined
+
+/**
+ * Whether this role Session participates in a router-owned shared task board.
+ * A router always qualifies; a subordinate qualifies only while attached to one.
+ * @param agent - candidate live role Session.
+ * @returns true when task tools should use this role team's router board.
+ */
+canUseTaskBoard(agent: Agent): boolean
+
+/**
+ * Resolve a model-supplied task owner for a role-team shared task.
+ * Accepts the router keyword, any member Session id, or a unique direct role name.
+ * @param caller - exact live role Session resolving the owner.
+ * @param value - router keyword, Session id, or unique direct role name.
+ * @param signal - optional cancellation before the lookup completes.
+ * @returns the resolved owner Session identity.
+ */
+async resolveRoleTaskOwner(caller: Agent, value: string, signal?: AbortSignal): Promise<SessionId>
+
+/**
+ * Create one unowned pending task on the router-owned role-team board.
+ * @param caller - exact live router or attached subordinate.
+ * @param request - task text, blockers, and advisory write scopes.
+ * @param signal - cancellation before the task event is appended.
+ * @returns the revision-one task view.
+ */
+async createRoleTask( caller: Agent, request: CreateTeamTaskRequest, signal?: AbortSignal, ): Promise<TeamTaskView>
+
+/**
+ * Read one task from the router-owned role-team board, including deleted tombstones.
+ * @param caller - exact live router or attached subordinate.
+ * @param id - Team-local task identity.
+ * @returns the latest task value.
+ */
+async getRoleTask(caller: Agent, id: TeamTaskId): Promise<TeamTaskView>
+
+/**
+ * List current non-deleted tasks on the router-owned role-team board.
+ * @param caller - exact live router or attached subordinate.
+ * @returns detached task views in numeric creation order.
+ */
+async listRoleTasks(caller: Agent): Promise<TeamTaskView[]>
+
+/**
+ * Apply one authorized compare-and-set mutation to a role-team task.
+ * @param caller - exact live router or attached subordinate.
+ * @param request - task identity, expected revision, action, and action fields.
+ * @param signal - cancellation before the task event is appended.
+ * @returns the committed next task revision.
+ */
+async updateRoleTask( caller: Agent, request: UpdateTeamTaskRequest, signal?: AbortSignal, ): Promise<TeamTaskView>
+
+/**
+ * Record one typed report in the router Session log and notify the router for decision states.
+ * @param caller - exact live attached subordinate role Session.
+ * @param request - typed report outcome, evidence, blocker, and next action.
+ * @param signal - cancellation before the report event is appended.
+ * @returns the committed report snapshot.
+ * @throws TEAM_REPORT_PERSISTENCE_UNCONFIRMED when the report is visible but durability is unknown.
+ */
+async submitReport( caller: Agent, request: SubmitTeamReportRequest, signal?: AbortSignal, ): Promise<TeamReportSnapshot>
 
 /**
  * Return every router-to-subordinate association for the owner UI.

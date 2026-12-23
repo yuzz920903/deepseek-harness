@@ -7,10 +7,11 @@ import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { teamProjectionDefinition, teamProjectionView } from '../src/projection.ts'
 import type { TeamProjectionState, TeamState } from '../src/projection.ts'
+import { teamReportProjectionDefinition } from '../src/report-projection.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createLiveSession, MemorySessionDataService, restoreCheckpoint } from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { DecodedSessionLog } from '@deepseek-ai/dsh-agent-loop-testkit'
-import type { TeamId, TeamMessageId, TeamTaskId } from '../src/types.ts'
+import type { TeamId, TeamMessageId, TeamReportId, TeamReportSnapshot, TeamTaskId } from '../src/types.ts'
 import type { TeamMemberSnapshot, TeamMessageSnapshot, TeamTaskSnapshot } from '../src/types.ts'
 
 const ROOT = brandString<SessionId>('team-root')
@@ -551,4 +552,100 @@ it('rejects a persisted owner name without an owner id', () => {
   }, SessionSeq(0))])
   expect(state.failure).toContain('payload is invalid')
   expect(state.tasks).toEqual([])
+})
+
+function report(overrides: Partial<TeamReportSnapshot> = {}): TeamReportSnapshot {
+  return {
+    id: brandString<TeamReportId>('report-1'),
+    teamId: TEAM,
+    agentId: CHILD,
+    agentRole: 'developer',
+    state: 'ready',
+    summary: 'Implemented and tested.',
+    verification: [],
+    artifacts: [],
+    retryable: false,
+    ...overrides,
+  }
+}
+
+describe('Agent Team report projection', () => {
+  it('keeps the latest report per agent and ignores unrelated teams and events', () => {
+    const initial = teamReportProjectionDefinition.init(ROOT_HEADER, SessionLogOffset(0))
+    expect(initial).toEqual({ id: TEAM, nextReportNumber: 1, latestByAgent: {} })
+    const first = teamReportProjectionDefinition.apply(initial, event('team/report', {
+      version: 1,
+      teamId: TEAM,
+      report: report(),
+    }, SessionSeq(0)))
+    expect(first).toMatchObject({
+      nextReportNumber: 2,
+      latestByAgent: { [CHILD]: { id: 'report-1', state: 'ready' } },
+    })
+    const progress = teamReportProjectionDefinition.apply(first, event('team/report', {
+      version: 1,
+      teamId: TEAM,
+      report: report({ id: brandString<TeamReportId>('report-2'), state: 'progress' }),
+    }, SessionSeq(1)))
+    expect(progress).toMatchObject({
+      nextReportNumber: 3,
+      latestByAgent: { [CHILD]: { id: 'report-2', state: 'progress' } },
+    })
+    const unrelatedTeam = teamReportProjectionDefinition.apply(progress, event('team/report', {
+      version: 1,
+      teamId: brandString<TeamId>('other-team'),
+      report: report({
+        id: brandString<TeamReportId>('report-3'),
+        teamId: brandString<TeamId>('other-team'),
+        state: 'failed',
+      }),
+    }, SessionSeq(2)))
+    expect(unrelatedTeam).toBe(progress)
+    const unrelatedEvent = teamReportProjectionDefinition.apply(progress, {
+      type: 'turn/start',
+      seq: SessionSeq(3),
+      time: 3,
+      data: { turn: 1 },
+    })
+    expect(unrelatedEvent).toBe(progress)
+  })
+
+  it('rejects duplicate, out-of-order, and malformed report records', () => {
+    const initial = teamReportProjectionDefinition.init(ROOT_HEADER, SessionLogOffset(0))
+    const first = teamReportProjectionDefinition.apply(initial, event('team/report', {
+      version: 1,
+      teamId: TEAM,
+      report: report(),
+    }, SessionSeq(0)))
+    expect(() => teamReportProjectionDefinition.apply(first, event('team/report', {
+      version: 1,
+      teamId: TEAM,
+      report: report(),
+    }, SessionSeq(1)))).toThrow('persisted Agent Team report payload is invalid')
+    expect(() => teamReportProjectionDefinition.apply(first, event('team/report', {
+      version: 1,
+      teamId: TEAM,
+      report: report({ id: brandString<TeamReportId>('bad-id') }),
+    }, SessionSeq(1)))).toThrow('persisted Agent Team report payload is invalid')
+    expect(() => teamReportProjectionDefinition.apply(first, event('team/report', {
+      version: 1,
+      teamId: TEAM,
+      report: report({ id: brandString<TeamReportId>('report-2'), summary: 1 as never }),
+    }, SessionSeq(1)))).toThrow('persisted Agent Team report payload is invalid')
+  })
+
+  it('round-trips checkpoint-safe state', () => {
+    const state = teamReportProjectionDefinition.apply(
+      teamReportProjectionDefinition.init(ROOT_HEADER, SessionLogOffset(0)),
+      event('team/report', {
+        version: 1,
+        teamId: TEAM,
+        report: report({
+          taskId: brandString<TeamTaskId>('task-1'),
+          blocker: { kind: 'permission', detail: 'Need access', neededFrom: 'user' },
+        }),
+      }, SessionSeq(0)),
+    )
+    expect(teamReportProjectionDefinition.stateSchema.parse(JSON.parse(JSON.stringify(state)))).toEqual(state)
+  })
 })

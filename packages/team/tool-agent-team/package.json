@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-tool-agent-team",
-  "description": "Scoped model-facing Agent Teams task, role discovery, and role messaging tools",
+  "description": "Scoped model-facing Agent Teams task, report, role discovery, and messaging tools",
   "version": "0.3.0-rc.4",
   "publishConfig": {
     "access": "public"

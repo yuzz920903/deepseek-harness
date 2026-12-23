@@ -11,7 +11,7 @@ import { TeamError } from './error.ts'
 import { TeamJournal } from './journal.ts'
 import { teamProjectionDefinition, type TeamProjectionState } from './projection.ts'
 import { AgentTeamRoleService } from './role-team.ts'
-import { TeamTaskBoard } from './task-board.ts'
+import { DEFAULT_MAX_TASKS, TeamTaskBoard } from './task-board.ts'
 import type { TeamTaskId } from './types.ts'
 import type {
   Config,
@@ -21,7 +21,7 @@ import type {
 } from './types.ts'
 
 export type * from './types.ts'
-export { TeamId, TeamMessageId, TeamTaskId } from './types.ts'
+export { TeamId, TeamMessageId, TeamReportId, TeamTaskId } from './types.ts'
 export { TeamError } from './error.ts'
 export {
   AGENT_TEAM_ROLE_PRESET_ALIAS_PREFIX,
@@ -37,8 +37,6 @@ declare module '@deepseek-ai/cordis' {
     agentTeams: TeamService
   }
 }
-
-const DEFAULT_MAX_TASKS = 256
 
 /** Configuration keys removed when Team reused subagent creation and messaging. */
 const REMOVED_CONFIG_KEYS = ['maxMembers', 'maxMessageBytes', 'disposalTimeoutMs'] as const
@@ -80,7 +78,7 @@ export class TeamService extends TypertRemoteService {
     this.defaultEnabled = config.defaultEnabled ?? false
     // The role-association service keeps its own Remote namespace and waits for
     // domain storage; task-board callers keep working without that storage.
-    ctx.plugin(AgentTeamRoleService)
+    ctx.plugin(AgentTeamRoleService, { maxTasks: this.maxTasks })
   }
 
   protected async [Service.init](): Promise<void> {

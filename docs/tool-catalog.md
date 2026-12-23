@@ -47,7 +47,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-tool-subagent` | `list_subagent_models`, `subagent` | `ctx.tools`, `ctx.subagents`, `ctx.systemPrompt`, `ctx.sessionProjections`, `ctx.llm for model discovery and selected-route validation` | `tool/call`, `tool/result`, `child session events through the chosen provider` | `subagent`, `subagent_fork` | The load-time `toolName` selects the delegation name (default `subagent`); `modelSelection` adds optional route fields. `modelDiscovery` defaults off and registers shared discovery on one instance per scope. Web and Desktop presets enable spawn discovery and route fields and leave `subagent_fork` route fields disabled. The Host settings service records authorization for each new top-level Session; child Sessions inherit it. Without a recorded policy, discovery and explicit selection permit only the current parent route. Every delegation returns the child's name promptly; local children accept follow-ups, while external backends report their single execution automatically. |
 | `@deepseek-ai/dsh-tool-subagent-control` | `interrupt_agent`, `list_agents`, `send_message`, `wait_agent` | `ctx.tools`, `ctx.subagents`, `ctx.agents` | `tool/call`, `tool/result`, `child session events through ctx.subagents` | - | The shared control tools discover and contact agents in the subagent tree, interrupt owned descendants, and wait for input in the caller’s inbox. Provider-bound `tool-subagent` instances supply delegation tools. |
 | `@deepseek-ai/dsh-tool-jobs` | `job_kill`, `job_list`, `job_output` | `ctx.tools`, `ctx.jobs`, `ctx.systemPrompt` | `tool/call`, `tool/result`, `user/message via agent.inject() for background completion notices` | - | The kind-agnostic background-job controller: background bash commands and PTY sends are read, listed, and killed through the same three tools. Loading the plugin attaches the controller that arms producers' `ctx.jobs.start()`. |
-| `@deepseek-ai/dsh-tool-agent-team` | `team_list_role_sessions`, `team_send_message`, `team_task_create`, `team_task_get`, `team_task_list`, `team_task_update` | `ctx.tools`, `ctx.systemPrompt`, `ctx.agentTeams`, `ctx.subagents`, `ctx.agentTeamRoles (role discovery and messaging)`, `a calling Agent` | `tool/call`, `team/task`, `agent/inbox/spliced in the recipient`, `tool/result` | - | Four task-board tools share the subagent tree’s root Session when Team mode is enabled. Every ordinary `agent-team-*` role Session receives `team_list_role_sessions`; role Sessions attached to a router or with direct subordinates also receive `team_send_message`. Unassigned role Sessions cannot send role messages, and non-role Sessions receive none of these role tools. |
+| `@deepseek-ai/dsh-tool-agent-team` | `team_list_role_sessions`, `team_report`, `team_send_message`, `team_task_create`, `team_task_get`, `team_task_list`, `team_task_update` | `ctx.tools`, `ctx.systemPrompt`, `ctx.agentTeams`, `ctx.subagents`, `ctx.agentTeamRoles (role discovery, task board, reports, and messaging)`, `a calling Agent` | `tool/call`, `team/task`, `team/report`, `agent/inbox/spliced in the recipient`, `tool/result` | - | Four task-board tools share the subagent tree’s root Session when Team mode is enabled, or a role team’s router Session. Every ordinary `agent-team-*` role Session receives `team_list_role_sessions`; role Sessions attached to a router or with direct subordinates also receive `team_send_message`, and attached subordinates receive `team_report`. Unassigned role Sessions cannot send role messages or submit reports, and non-role Sessions receive none of these role tools. |
 | `@deepseek-ai/dsh-tool-todo` | `todo_write` | `ctx.tools`, `owning Agent session` | `tool/call`, `todo/write`, `tool/result` | - | todo_write is session-owned state; UIs render the latest todo/write event as a checklist. `allowParallelInProgress` is required with no default, so the catalog states its choice: `true`, whose description invites several `in_progress` items. A deployment choosing `false` receives the same tool with a description asking for exactly one active task. |
 | `@deepseek-ai/dsh-experimental-tool-worktree` | `enter_worktree`, `exit_worktree` | `ctx.tools`, `ctx.worktrees`, `a calling Agent` | `tool/call`, `Git branch and checkout`, `workspace-root/change`, `tool/result` | - | Enabled through the Change requests & worktrees bundle on Web and Desktop; other profiles can select the standalone bundle. `enter_worktree` moves the Session into the worktree a name selects in the pool of the checkout it works in, creating a new branch and checkout from a pinned local commit under existing write permissions when none has that name. `exit_worktree` returns the Session to the checkout it came from; the branch and checkout remain. |
 | `@deepseek-ai/dsh-tool-workspace-dependencies` | `load_workspace_dependencies` | `ctx.tools` | `tool/call`, `tool/result` | - | - |
@@ -2695,12 +2695,149 @@ The kind-agnostic background-job controller: background bash commands and PTY se
 
 ### `team_list_role_sessions`
 
-List other ordinary sessions in the Agent Team role group with their role, label, capabilities, and assigned router. Use this to discover available role sessions; it does not change router assignments.
+List other ordinary sessions in the Agent Team role group with their role, label, capabilities, assigned router, live status, context usage ratio when measured, and latest typed report card. running means a turn is executing, idle means no turn is executing, and offline means no live Agent is loaded. Use this to discover available role sessions; it does not change router assignments.
 
 ```json
 {
   "type": "object",
   "properties": {}
+}
+```
+
+Source: [`packages/team/tool-agent-team/src/role-tools.ts`](../packages/team/tool-agent-team/src/role-tools.ts)
+
+### `team_report`
+
+Submit a typed report for your assigned role-team work. waiting, ready, blocked, failed, and dropped reports reach the router immediately; progress updates your routing card without waking the router. Use a task_id from the shared role-team task board when the report belongs to one task. A blocked report must name the blocker, who can unblock it, and the smallest next action. Do not include credentials, full transcripts, tool output, or hidden reasoning.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "state": {
+      "type": "string",
+      "description": "Typed report outcome. waiting means this turn is waiting for input, not completed.",
+      "enum": [
+        "progress",
+        "waiting",
+        "ready",
+        "blocked",
+        "failed",
+        "dropped"
+      ]
+    },
+    "summary": {
+      "type": "string",
+      "description": "Concise conclusion or progress summary without transcripts or secrets."
+    },
+    "task_id": {
+      "type": "string",
+      "description": "Shared role-team task id this report belongs to."
+    },
+    "verification": {
+      "type": "array",
+      "description": "Commands and outcomes supporting the summary.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "pass",
+              "fail",
+              "not_run"
+            ]
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "command",
+          "result"
+        ]
+      }
+    },
+    "artifacts": {
+      "type": "array",
+      "description": "Artifacts produced or updated by the work.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "branch",
+              "commit",
+              "file",
+              "url",
+              "other"
+            ]
+          },
+          "ref": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "ref"
+        ]
+      }
+    },
+    "blocker": {
+      "type": "object",
+      "description": "Required when state is blocked; required to stay actionable.",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "dependency",
+            "permission",
+            "decision",
+            "environment",
+            "other"
+          ]
+        },
+        "detail": {
+          "type": "string"
+        },
+        "needed_from": {
+          "type": "string",
+          "enum": [
+            "router",
+            "user",
+            "external"
+          ]
+        },
+        "smallest_action": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "detail",
+        "needed_from"
+      ]
+    },
+    "next_action": {
+      "type": "string",
+      "description": "Smallest next step after this report."
+    },
+    "retryable": {
+      "type": "boolean",
+      "description": "Whether retrying the same work can succeed. Defaults to false."
+    }
+  },
+  "required": [
+    "state",
+    "summary"
+  ]
 }
 ```
 
@@ -2815,7 +2952,7 @@ List shared tasks, including readiness, owner, revision, blockers, and write-sco
     },
     "owner": {
       "type": "string",
-      "description": "Optional owner agent name filter; cannot be combined with unowned."
+      "description": "Optional owner filter: an agent name in a subagent tree, or a session id, \"router\", or unique role name in a role team; cannot be combined with unowned."
     },
     "unowned": {
       "type": "boolean",
@@ -2893,7 +3030,7 @@ Compare-and-set a shared task action using the latest revision from team_task_ge
     },
     "owner": {
       "type": "string",
-      "description": "Agent name of the root or any continuable descendant for root-only reassign; omit to unassign."
+      "description": "Owner for root-only reassign: an agent name in a subagent tree, or a session id, \"router\", or unique role name in a role team; omit to unassign."
     }
   },
   "required": [
@@ -2906,7 +3043,7 @@ Compare-and-set a shared task action using the latest revision from team_task_ge
 
 Source: [`packages/team/tool-agent-team/src/index.ts`](../packages/team/tool-agent-team/src/index.ts)
 
-Four task-board tools share the subagent tree’s root Session when Team mode is enabled. Every ordinary `agent-team-*` role Session receives `team_list_role_sessions`; role Sessions attached to a router or with direct subordinates also receive `team_send_message`. Unassigned role Sessions cannot send role messages, and non-role Sessions receive none of these role tools.
+Four task-board tools share the subagent tree’s root Session when Team mode is enabled, or a role team’s router Session. Every ordinary `agent-team-*` role Session receives `team_list_role_sessions`; role Sessions attached to a router or with direct subordinates also receive `team_send_message`, and attached subordinates receive `team_report`. Unassigned role Sessions cannot send role messages or submit reports, and non-role Sessions receive none of these role tools.
 
 <a id="deepseek-aidsh-tool-todo"></a>
 
