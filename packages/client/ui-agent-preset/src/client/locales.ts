@@ -79,15 +79,15 @@ export const en: Record<AgentPresetSettingsKey, string> = {
   presetCordisName: 'Creator mode',
   presetCordisDescription:
     'Customize DSH through conversation. Let the agent write plugins that add features or UI, or combine tools and prompts to create your own mode.',
-  presetAgentTeamRouterName: 'Agent team router',
+  presetAgentTeamRouterName: 'AT-router',
   presetAgentTeamRouterDescription:
-    'Routes user requests across attached role sessions, splits tasks, and integrates their reports.',
-  presetAgentTeamDeveloperName: 'Agent team developer',
+    'Main agent. Splits work across attached subagents and integrates their reports.',
+  presetAgentTeamDeveloperName: 'AT-developer',
   presetAgentTeamDeveloperDescription:
-    'Writes code, adds and runs unit tests, and manages Git changes after tests pass.',
-  presetAgentTeamTesterName: 'Agent team tester',
+    'Subagent. Writes code, adds and runs unit tests, and manages Git commits after tests pass.',
+  presetAgentTeamTesterName: 'AT-tester',
   presetAgentTeamTesterDescription:
-    'Handles deployment, CI/CD, and integration testing for completed changes.',
+    'Subagent. Handles deployment, CI/CD, and integration testing.',
 
   inUse: 'New task default',
 
@@ -136,12 +136,12 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
   presetMinimalDescription: 'Agent 使用终端和图片读取工具，并支持上下文压缩，适合测试和对比其基础表现。',
   presetCordisName: '创造模式',
   presetCordisDescription: '用对话定制 DSH：让 Agent 编写插件，添加新功能或界面；也能组合工具和提示词，创建自己的模式。',
-  presetAgentTeamRouterName: 'Agent 团队路由',
-  presetAgentTeamRouterDescription: '将用户请求分发到已挂载的角色会话，拆分任务并汇总各会话的回复。',
-  presetAgentTeamDeveloperName: 'Agent 团队开发',
-  presetAgentTeamDeveloperDescription: '负责代码编写、单元测试，并在测试通过后管理 Git 提交。',
-  presetAgentTeamTesterName: 'Agent 团队测试',
-  presetAgentTeamTesterDescription: '负责部署、CI/CD 与集成测试，验证已完成的变更。',
+  presetAgentTeamRouterName: 'AT-router',
+  presetAgentTeamRouterDescription: '主 Agent。拆分任务给已关联的子 Agent，并整合结果。',
+  presetAgentTeamDeveloperName: 'AT-developer',
+  presetAgentTeamDeveloperDescription: '子 Agent。负责代码编写、单元测试，并在测试通过后管理 Git 提交。',
+  presetAgentTeamTesterName: 'AT-tester',
+  presetAgentTeamTesterDescription: '子 Agent。负责部署、CI/CD 与集成测试。',
 
   inUse: '新任务默认',
 
@@ -195,12 +195,12 @@ export const ja = {
   'presetMinimalDescription': 'エージェントはターミナルと画像読み取りを使用し、コンテキスト圧縮にも対応します。基本的な性能のテストや比較に役立ちます。',
   'presetCordisName': 'クリエイターモード',
   'presetCordisDescription': '会話を通じて DSH をカスタマイズします。機能や UI を追加するプラグインをエージェントに書かせたり、ツールとプロンプトを組み合わせて独自のモードを作成したりできます。',
-  'presetAgentTeamRouterName': 'Agent チームルーター',
-  'presetAgentTeamRouterDescription': 'ユーザーの依頼を接続済みのロールセッションに振り分け、タスクを分割し、結果を統合します。',
-  'presetAgentTeamDeveloperName': 'Agent チーム開発者',
-  'presetAgentTeamDeveloperDescription': 'コードを実装し、単体テストを追加・実行し、テスト成功後に Git の変更を管理します。',
-  'presetAgentTeamTesterName': 'Agent チームテスター',
-  'presetAgentTeamTesterDescription': '完了した変更のデプロイ、CI/CD、統合テストを担当します。',
+  'presetAgentTeamRouterName': 'AT-router',
+  'presetAgentTeamRouterDescription': 'メインエージェント。接続済みのサブエージェントにタスクを割り当て、結果を統合します。',
+  'presetAgentTeamDeveloperName': 'AT-developer',
+  'presetAgentTeamDeveloperDescription': 'サブエージェント。コードを実装し、単体テストを追加・実行し、テスト成功後に Git の変更を管理します。',
+  'presetAgentTeamTesterName': 'AT-tester',
+  'presetAgentTeamTesterDescription': 'サブエージェント。デプロイ、CI/CD、統合テストを担当します。',
   'inUse': '新しいタスクの既定',
   'noDescription': '説明はありません。',
   'brokenBadge': '読み込みに失敗',
@@ -248,15 +248,15 @@ export const es = {
   presetCordisName: 'Modo creador',
   presetCordisDescription:
     'Personaliza DSH a través de la conversación. Deje que el agente escriba complementos que agreguen funciones o interfaz de usuario, o combine herramientas e indicaciones para crear su propio modo.',
-  presetAgentTeamRouterName: 'Router de equipo de agentes',
+  presetAgentTeamRouterName: 'AT-router',
   presetAgentTeamRouterDescription:
-    'Distribuye las solicitudes del usuario entre las sesiones de rol conectadas, divide las tareas e integra las respuestas.',
-  presetAgentTeamDeveloperName: 'Desarrollador de equipo de agentes',
+    'Agente principal. Reparte el trabajo entre los subagentes conectados e integra sus respuestas.',
+  presetAgentTeamDeveloperName: 'AT-developer',
   presetAgentTeamDeveloperDescription:
-    'Escribe código, añade y ejecuta pruebas unitarias y gestiona los cambios de Git cuando las pruebas pasan.',
-  presetAgentTeamTesterName: 'Probador de equipo de agentes',
+    'Subagente. Escribe código, añade y ejecuta pruebas unitarias y gestiona los commits de Git cuando las pruebas pasan.',
+  presetAgentTeamTesterName: 'AT-tester',
   presetAgentTeamTesterDescription:
-    'Se encarga del despliegue, CI/CD y las pruebas de integración de los cambios completados.',
+    'Subagente. Se encarga del despliegue, CI/CD y las pruebas de integración.',
 
   inUse: 'Nueva tarea predeterminada',
 
@@ -310,15 +310,15 @@ export const fr = {
   presetCordisName: 'Mode Créateur',
   presetCordisDescription:
     "Personnalisez DSH via la conversation. Laissez l'agent écrire des plugins qui ajoutent des fonctionnalités ou une interface utilisateur, ou combinez des outils et des invites pour créer votre propre mode.",
-  presetAgentTeamRouterName: 'Routeur d’équipe d’agents',
+  presetAgentTeamRouterName: 'AT-router',
   presetAgentTeamRouterDescription:
-    'Répartit les demandes de l’utilisateur entre les sessions de rôle rattachées, découpe les tâches et intègre les réponses.',
-  presetAgentTeamDeveloperName: 'Développeur d’équipe d’agents',
+    'Agent principal. Répartit le travail entre les sous-agents rattachés et intègre leurs réponses.',
+  presetAgentTeamDeveloperName: 'AT-developer',
   presetAgentTeamDeveloperDescription:
-    'Écrit le code, ajoute et exécute les tests unitaires, et gère les modifications Git une fois les tests réussis.',
-  presetAgentTeamTesterName: 'Testeur d’équipe d’agents',
+    'Sous-agent. Écrit le code, ajoute et exécute les tests unitaires, et gère les commits Git une fois les tests réussis.',
+  presetAgentTeamTesterName: 'AT-tester',
   presetAgentTeamTesterDescription:
-    'Prend en charge le déploiement, la CI/CD et les tests d’intégration des modifications terminées.',
+    'Sous-agent. Prend en charge le déploiement, la CI/CD et les tests d’intégration.',
 
   inUse: 'Nouvelle tâche par défaut',
 
@@ -372,15 +372,15 @@ export const de = {
   presetCordisName: 'Erstellermodus',
   presetCordisDescription:
     'Passen Sie DSH durch Gespräche an. Lassen Sie den Agenten Plugins schreiben, die Funktionen oder Benutzeroberflächen hinzufügen, oder kombinieren Sie Tools und Eingabeaufforderungen, um Ihren eigenen Modus zu erstellen.',
-  presetAgentTeamRouterName: 'Agent-Team-Router',
+  presetAgentTeamRouterName: 'AT-router',
   presetAgentTeamRouterDescription:
-    'Verteilt Benutzeranfragen auf angehängte Rollensitzungen, teilt Aufgaben auf und fasst deren Antworten zusammen.',
-  presetAgentTeamDeveloperName: 'Agent-Team-Entwickler',
+    'Hauptagent. Verteilt Aufgaben auf angehängte Unteragenten und fasst ihre Antworten zusammen.',
+  presetAgentTeamDeveloperName: 'AT-developer',
   presetAgentTeamDeveloperDescription:
-    'Schreibt Code, ergänzt und führt Unit-Tests aus und verwaltet Git-Änderungen, nachdem die Tests bestanden sind.',
-  presetAgentTeamTesterName: 'Agent-Team-Tester',
+    'Unteragent. Schreibt Code, ergänzt und führt Unit-Tests aus und verwaltet Git-Commits, nachdem die Tests bestanden sind.',
+  presetAgentTeamTesterName: 'AT-tester',
   presetAgentTeamTesterDescription:
-    'Übernimmt Bereitstellung, CI/CD und Integrationstests für abgeschlossene Änderungen.',
+    'Unteragent. Übernimmt Bereitstellung, CI/CD und Integrationstests.',
 
   inUse: 'Neuer Aufgabenstandard',
 
@@ -434,15 +434,15 @@ export const ru = {
   presetCordisName: 'Режим автора',
   presetCordisDescription:
     'Настройте DSH через разговор. Позвольте агенту писать плагины, которые добавляют функции или пользовательский интерфейс, или комбинируйте инструменты и подсказки для создания собственного режима.',
-  presetAgentTeamRouterName: 'Маршрутизатор команды агентов',
+  presetAgentTeamRouterName: 'AT-router',
   presetAgentTeamRouterDescription:
-    'Распределяет запросы пользователя между подключёнными ролевыми сессиями, делит задачи и объединяет ответы.',
-  presetAgentTeamDeveloperName: 'Разработчик команды агентов',
+    'Главный агент. Распределяет задачи между подключёнными субагентами и объединяет их результаты.',
+  presetAgentTeamDeveloperName: 'AT-developer',
   presetAgentTeamDeveloperDescription:
-    'Пишет код, добавляет и запускает модульные тесты, а после их прохождения управляет изменениями Git.',
-  presetAgentTeamTesterName: 'Тестировщик команды агентов',
+    'Субагент. Пишет код, добавляет и запускает модульные тесты, а после их прохождения управляет коммитами Git.',
+  presetAgentTeamTesterName: 'AT-tester',
   presetAgentTeamTesterDescription:
-    'Отвечает за развёртывание, CI/CD и интеграционное тестирование завершённых изменений.',
+    'Субагент. Отвечает за развёртывание, CI/CD и интеграционное тестирование.',
 
   inUse: 'Новая задача по умолчанию',
 
@@ -496,15 +496,15 @@ export const pt = {
   presetCordisName: 'Modo criador',
   presetCordisDescription:
     'Personalize DSH por meio de conversa. Deixe o agente escrever plug-ins que adicionem recursos ou UI, ou combine ferramentas e prompts para criar seu próprio modo.',
-  presetAgentTeamRouterName: 'Roteador da equipe de agentes',
+  presetAgentTeamRouterName: 'AT-router',
   presetAgentTeamRouterDescription:
-    'Distribui pedidos do utilizador entre sessões de função associadas, divide tarefas e integra as respostas.',
-  presetAgentTeamDeveloperName: 'Programador da equipe de agentes',
+    'Agente principal. Divide o trabalho entre os subagentes associados e integra as respostas.',
+  presetAgentTeamDeveloperName: 'AT-developer',
   presetAgentTeamDeveloperDescription:
-    'Escreve código, adiciona e executa testes unitários e gere alterações Git depois de os testes passarem.',
-  presetAgentTeamTesterName: 'Testador da equipe de agentes',
+    'Subagente. Escreve código, adiciona e executa testes unitários e gere commits Git depois de os testes passarem.',
+  presetAgentTeamTesterName: 'AT-tester',
   presetAgentTeamTesterDescription:
-    'Trata da implementação, CI/CD e testes de integração das alterações concluídas.',
+    'Subagente. Trata da implementação, CI/CD e testes de integração.',
 
   inUse: 'Novo padrão de tarefa',
 

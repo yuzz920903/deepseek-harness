@@ -2714,7 +2714,7 @@ subagent_oar 工具在为外部提供方配置的别名之间选择。本目录�
 
 ### `team_send_message`
 
-向 Agent Team 角色群中的会话发送消息。router 必须传入 `session_id` 指定某个直接下属会话。下属角色会话可以省略 `session_id` 以联系其 router，也可以传入 router 的会话 id。正在工作的接收方会在下一个步骤收到消息；空闲接收方会启动一个新轮次。接受回执只确认收件箱投递，不表示会回复。下属在轮次完成时，其最终答复会自动回报给 router。
+向 Agent Team 角色群中的会话发送消息。router 必须传入 `session_id` 指定某个直接下属，或在只有一个直接下属具有该角色时传入 `role`。下属角色会话可以省略两者以联系其 router，也可以传入 router 的会话 id。正在工作的接收方会在下一个步骤收到消息；空闲接收方会启动一个新轮次。接受回执只确认收件箱投递，不表示会回复。角色缺失时失败，绝不回退到其他角色。下属在轮次完成时，其最终答复会自动回报给 router。
 
 ```json
 {
@@ -2722,7 +2722,11 @@ subagent_oar 工具在为外部提供方配置的别名之间选择。本目录�
   "properties": {
     "session_id": {
       "type": "string",
-      "description": "Target session id from your team context. Required for a router; subordinate role sessions may omit it to message their router."
+      "description": "Target session id from your team context. A router supplies session_id or role; a subordinate may omit both to message its router."
+    },
+    "role": {
+      "type": "string",
+      "description": "For a router, the target role when exactly one direct subordinate has it. Fails when the role is absent or ambiguous."
     },
     "message": {
       "type": "string",

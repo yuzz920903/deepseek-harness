@@ -4,25 +4,6 @@ import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
-/** Prefix shared by Agent Team role preset identifiers. */
-export const AGENT_TEAM_ROLE_PRESET_PREFIX = 'agent-team-'
-
-/** Role suffix reserved for the session that leads a role group. */
-export const AGENT_TEAM_ROUTER_ROLE = 'router'
-
-/**
- * Read the role suffix from an Agent Team role preset identifier.
- * @param presetId - session preset identifier, or null/undefined when none is recorded.
- * @returns the non-empty role suffix, or undefined for a non-role preset.
- */
-export function agentTeamRoleOfPreset(presetId: string | null | undefined): string | undefined {
-  if (presetId === null || presetId === undefined || !presetId.startsWith(AGENT_TEAM_ROLE_PRESET_PREFIX)) {
-    return undefined
-  }
-  const role = presetId.slice(AGENT_TEAM_ROLE_PRESET_PREFIX.length)
-  return role === '' ? undefined : role
-}
-
 /** Identifies the implicit team rooted at one top-level Session. */
 export type TeamId = Branded<'TeamId'>
 
@@ -124,7 +105,7 @@ export interface TeamProjection {
 export interface RoleTeamMember {
   /** Session identity used to address the member. */
   readonly sessionId: SessionId
-  /** Role suffix from the `agent-team-` preset identifier. */
+  /** Role suffix from an Agent Team role preset identifier. */
   readonly role: string
   /** Session title when available, or the Session id. */
   readonly label: string

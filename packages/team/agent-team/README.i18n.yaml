@@ -33,8 +33,8 @@
   en: 750c330b8f30045e
   zh: 29ba1be47104772d
 /deepseek-ai-dsh-agent-team/use-this-package/role-sessions-and-routers:
-  en: 2da3766962fc3744
-  zh: 2368949f969f83e1
+  en: 436f2bf1c20f266e
+  zh: d2abfd4773133341
 /deepseek-ai-dsh-agent-team/use-this-package/waiting-and-interruption:
   en: 2d266b76e6fea2a7
   zh: 4c829e65ba77e406
@@ -48,8 +48,8 @@
   en: eebeb14405427ab1
   zh: d178917408fa7cae
 /deepseek-ai-dsh-agent-team/understand-the-implementation/source-map:
-  en: bcbe6cd4c3ee29aa
-  zh: ab5dc07635003208
+  en: 10cfe48a713c0d5d
+  zh: deae1def87958ad5
 /deepseek-ai-dsh-agent-team/understand-the-implementation/team-identity-and-membership:
   en: 6edb88f9d3fde16a
   zh: 7918022f3e09ef46
@@ -69,11 +69,11 @@
   en: a8baf51f2fcd6d49
   zh: 357c8db36823fe0e
 /deepseek-ai-dsh-agent-team/understand-the-implementation/browser-projection:
-  en: 08d9f55c4bfd8c86
-  zh: c502a15d812566c7
+  en: 297a3663bc5acf87
+  zh: d75a6359a8132784
 /deepseek-ai-dsh-agent-team/understand-the-implementation/role-team-associations-and-delivery:
-  en: 8b61cae57af94138
-  zh: 4c49a1c30bd6c13b
+  en: d811fd4112dc330e
+  zh: 5dc83c15b3616cca
 /deepseek-ai-dsh-agent-team/further-exploration:
   en: a61b368fbc04cd4f
   zh: 4b4c919c365ae8b7
@@ -96,17 +96,17 @@
   en: 3b180d73f07e320d
   zh: 41f6583dccd573cc
 /deepseek-ai-dsh-agent-team/model-experience/role-team-context-and-reports/what-the-model-sees:
-  en: 027557655bb3d054
-  zh: ffd21b0bee7ced77
+  en: 44bf937c4dea46cd
+  zh: 630f7f6cdac1a09d
 /deepseek-ai-dsh-agent-team/model-experience/role-team-context-and-reports/token-effect:
-  en: 4cd33809275d2103
-  zh: 4b4adef9d917be31
+  en: 3e31a96941cd6d21
+  zh: c2454344cb2b4d5a
 /deepseek-ai-dsh-agent-team/model-experience/role-team-context-and-reports/kv-cache-effect:
-  en: 5e6f43fcbb3f124d
-  zh: bd314176c307883c
+  en: f9d4b1a23c87a0a3
+  zh: 1cf0972b8c69ee13
 /deepseek-ai-dsh-agent-team/known-limitations-and-deferred-work:
-  en: 5e894d00eb2e10ef
-  zh: 78791c3b734b150e
+  en: e0d2b16c3aaa7a79
+  zh: 6afaed50ff0def79
 /deepseek-ai-dsh-agent-team/known-limitations-and-deferred-work/dev-note:
   en: 498e4cf9fe5741a7
   zh: 9d2bab630e655c99

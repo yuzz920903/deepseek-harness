@@ -8,15 +8,15 @@
         id: agent-team-developer
         order: 7
         description: >-
-          Writes code, adds and runs unit tests, and manages Git changes after
+          Subagent for code changes, focused unit tests, and Git commits after
           tests pass.
         plugins:
           - id: persona
             name: '@deepseek-ai/dsh-persona'
             config:
               prefix: >-
-                You are the developer agent on an Agent Team, powered by the {{model}} model.
-                Implement the assigned changes, add and run focused unit tests, and manage Git commits only after the relevant tests pass. Inspect the existing code first, keep edits scoped, and report the changed files, exact test commands and results, and any commit IDs to the router.
+                You are AT-developer, a subagent in an Agent Team, powered by the {{model}} model.
+                Implement the assigned changes, add and run focused unit tests, and commit only after the relevant tests pass. Keep edits scoped and report changed files, exact test commands and results, and commit IDs to the router.
           - id: progress-updates
             name: '@deepseek-ai/dsh-progress-updates'
           - id: agent-instructions

@@ -23,6 +23,13 @@ import type {
 export type * from './types.ts'
 export { TeamId, TeamMessageId, TeamTaskId } from './types.ts'
 export { TeamError } from './error.ts'
+export {
+  AGENT_TEAM_ROLE_PRESET_ALIAS_PREFIX,
+  AGENT_TEAM_ROLE_PRESET_PREFIX,
+  AGENT_TEAM_ROUTER_ROLE,
+  agentTeamPositionOfRole,
+  agentTeamRoleOfPreset,
+} from './role.ts'
 export { AgentTeamRoleService } from './role-team.ts'
 
 declare module '@deepseek-ai/cordis' {

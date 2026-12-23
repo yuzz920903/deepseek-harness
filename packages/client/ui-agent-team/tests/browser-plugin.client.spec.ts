@@ -11,10 +11,13 @@ import { TeamModePane, TeamModeToggle, type TeamModePaneInjected } from '../src/
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { SessionPanelActivities } from '@deepseek-ai/dsh-client-ui-session-panel/client'
+import type { SidebarRightOpenTab } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
 import { TeamTaskContent } from '../src/client/TeamBoard.tsx'
 import { TeamCommandRow } from '../src/client/TeamCommandRow.tsx'
 import { TeamDisableConfirmation, type TeamDisableConfirmationInjected } from '../src/client/TeamDisableConfirmation.tsx'
 import { TeamModelIcon } from '../src/client/TeamModelIcon.tsx'
+import { RoleTeamLink, RoleTeamLinkTitle } from '../src/client/RoleTeamLink.tsx'
+import { ROLE_TEAM_LINK_ID, ROLE_TEAM_LINK_KIND } from '../src/client/role-team-link.ts'
 import { apply, inject } from '../src/client/index.ts'
 import { apply as nodeApply } from '../src/index.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -30,6 +33,8 @@ async function bench() {
       'conversation.session.panel.activity.item.content': { kind: 'keyed', scope: 'session' },
       'conversation.input.model': { kind: 'single', scope: 'session' },
       'shell.overlay': { kind: 'list', scope: 'root' },
+      'sidebar.right.pane.tab': { kind: 'keyed', scope: 'session' },
+      'sidebar.right.pane.tab.title': { kind: 'keyed', scope: 'session' },
     },
   } as never, () => null)
   const fiber = ctx.plugin({ inject: [...inject], apply })
@@ -291,6 +296,84 @@ describe('task-board browser plugin', () => {
     await expect(injected.unassign(childId)).resolves.toBeNull()
     expect(unassignSubordinate).toHaveBeenCalledExactlyOnceWith(childId)
     for (const dispose of disposers.reverse()) dispose()
+  })
+
+  it('registers the new-session link tab and opens it for a blank AT router', async () => {
+    const b = await bench()
+    const routerId = brandString<SessionId>('link-router')
+    const list = createSnapshotStore<SessionListState>({
+      ids: [routerId],
+      byId: {
+        [routerId]: {
+          id: routerId,
+          displayTitle: 'Router',
+          running: false,
+          retainedBy: {},
+          blank: true,
+          updatedAt: 0,
+          projectionValues: { agentPreset: 'agent-team-router' },
+        },
+      },
+      phase: 'ready',
+      projectionsBySession: {},
+    })
+    const mounted = createSnapshotStore<SessionId | undefined>(undefined)
+    const openTabs = createSnapshotStore<readonly SidebarRightOpenTab[]>([])
+    const openTab = vi.fn()
+    const registerTab = vi.fn(() => () => {})
+    const registerCloseHandler = vi.fn(() => () => {})
+    b.ctx.provide('sessions', { list, binding: vi.fn(() => undefined) } as never)
+    b.ctx.provide('sidebarRight', {
+      mounted,
+      openTabs,
+      openTab,
+      close: vi.fn(),
+      registerCloseHandler,
+    } as never)
+    b.ctx.provide('sidebarRightTabs', { register: registerTab } as never)
+    b.ctx.provide('contextMenus', { register: vi.fn(() => () => {}), notify: vi.fn() } as never)
+    const disposers: Array<() => void> = []
+    b.ctx.provide('remoteAccess', {
+      whenAccess: (_action: string, callback: () => unknown) => {
+        const effect = callback()
+        if (typeof effect === 'function') {
+          disposers.push(effect as () => void)
+        } else if (effect !== null && typeof effect === 'object' && Symbol.iterator in effect) {
+          for (const item of effect as Iterable<unknown>) {
+            if (typeof item === 'function') disposers.push(item as () => void)
+          }
+        }
+        return () => {}
+      },
+    } as never)
+    const listAssignments = vi.fn<Context['remote']['agentTeamRoles']['listAssignments']>()
+      .mockResolvedValue({ ok: true, value: [] })
+    new TestRemote(b.ctx, {
+      agentTeamRoles: {
+        listAssignments,
+        assignSubordinate: vi.fn(),
+        unassignSubordinate: vi.fn(),
+      },
+    })
+
+    await vi.waitFor(() => {
+      expect(registerTab).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        id: ROLE_TEAM_LINK_ID,
+        kind: ROLE_TEAM_LINK_KIND,
+        priority: 'builtin',
+      }))
+      expect(b.ctx.slots.entries('sidebar.right.pane.tab').some(entry => entry.component === RoleTeamLink)).toBe(true)
+      expect(b.ctx.slots.entries('sidebar.right.pane.tab.title').some(entry => entry.component === RoleTeamLinkTitle)).toBe(true)
+    })
+    const body = b.ctx.slots.entries('sidebar.right.pane.tab').find(entry => entry.component === RoleTeamLink)!
+    expect(body.inject).toBeTypeOf('function')
+    mounted.set(routerId)
+    await vi.waitFor(() => { expect(openTab).toHaveBeenCalledExactlyOnceWith(ROLE_TEAM_LINK_KIND) })
+    expect(listAssignments).toHaveBeenCalledOnce()
+
+    for (const dispose of disposers.reverse()) dispose()
+    await b.fiber.dispose()
+    expect(b.ctx.slots.entries('sidebar.right.pane.tab').some(entry => entry.component === RoleTeamLink)).toBe(false)
   })
 
   it('keeps the node half inert', () => {

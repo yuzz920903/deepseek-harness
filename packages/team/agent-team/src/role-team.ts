@@ -24,15 +24,15 @@ import { defineDomain } from '@deepseek-ai/dsh-storage-domain'
 import type { Domain, DomainTableSpec, KvTable } from '@deepseek-ai/dsh-storage-domain'
 import type {} from '@deepseek-ai/dsh-subagent'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
+import type {} from '@deepseek-ai/dsh-workspace'
 import { TeamError } from './error.ts'
 import {
-  AGENT_TEAM_ROUTER_ROLE,
-  agentTeamRoleOfPreset,
   type RoleTeamAssignmentView,
   type RoleTeamContext,
   type RoleTeamDirectoryMember,
   type RoleTeamMember,
 } from './types.ts'
+import { AGENT_TEAM_ROUTER_ROLE, agentTeamRoleOfPreset } from './role.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -232,6 +232,8 @@ export class AgentTeamRoleService extends TypertRemoteService {
   private readonly resumes = new Map<SessionId, Promise<Agent>>()
   private readonly outputs = new Map<SessionId, TurnOutput>()
   private readonly lastLeaderMessages = new Map<SessionId, LastLeaderMessages>()
+  private archiveCleanup: Promise<void> | undefined
+  private archiveCleanupPending = false
 
   /** @param ctx - Host context carrying Agents, Session queries, and domain storage. */
   constructor(ctx: Context) {
@@ -242,6 +244,10 @@ export class AgentTeamRoleService extends TypertRemoteService {
     this.ctx.effect(() => async () => {
       this.active = false
       this.lifetime.abort()
+      const cleanup = this.archiveCleanup
+      this.archiveCleanup = undefined
+      this.archiveCleanupPending = false
+      await Promise.allSettled(cleanup === undefined ? [] : [cleanup])
       this.assignments = undefined
       const domain = this.domain
       this.domain = undefined
@@ -265,6 +271,13 @@ export class AgentTeamRoleService extends TypertRemoteService {
       this.outputs.delete(agent.id)
       this.lastLeaderMessages.delete(agent.id)
     })
+    this.ctx.on('workspace/session-archived', ({ sessionId }) => {
+      this.onSessionArchived(sessionId)
+    })
+    this.ctx.on('workspace/session-unarchiving', () => {
+      this.scheduleArchivedCleanup()
+    })
+    this.scheduleArchivedCleanup()
   }
 
   private table(): KvTable<SessionId, RoleTeamAssignmentRecord> {
@@ -276,6 +289,72 @@ export class AgentTeamRoleService extends TypertRemoteService {
 
   private liveTable(): KvTable<SessionId, RoleTeamAssignmentRecord> | undefined {
     return this.active ? this.assignments : undefined
+  }
+
+  private archivedSessions(): Set<SessionId> {
+    return new Set(this.ctx.get('workspaceRegistry')?.archivedSessionIds ?? [])
+  }
+
+  private isArchived(sessionId: SessionId): boolean {
+    return this.ctx.get('workspaceRegistry')?.archivedSessionIds.includes(sessionId) ?? false
+  }
+
+  /**
+   * Drop associations for archived Sessions. The archived set already hides
+   * them synchronously; durable cleanup preserves that outcome after restart
+   * and when a Session is later unarchived.
+   * @param sessionId - newly archived Session whose associations are removed.
+   */
+  private onSessionArchived(sessionId: SessionId): void {
+    const table = this.liveTable()
+    if (table === undefined) return
+    for (const [childId, record] of table.entries()) {
+      if (childId !== sessionId && record.leaderId !== sessionId) continue
+      this.lastLeaderMessages.delete(childId)
+      this.notifyRolesChanged(childId, undefined)
+    }
+    this.scheduleArchivedCleanup(sessionId, table)
+  }
+
+  /** Start one background cleanup for associations whose Sessions are archived. */
+  private scheduleArchivedCleanup(
+    sessionId?: SessionId,
+    table = this.liveTable(),
+  ): void {
+    if (table === undefined || !this.active) return
+    if (this.archiveCleanup !== undefined) {
+      this.archiveCleanupPending = true
+      return
+    }
+    const archived = this.archivedSessions()
+    if (sessionId !== undefined) archived.add(sessionId)
+    if (archived.size === 0) return
+    const cleanup = this.removeArchivedAssignments(table, archived)
+      .finally(() => {
+        if (this.archiveCleanup === cleanup) this.archiveCleanup = undefined
+        if (!this.archiveCleanupPending || !this.active) return
+        this.archiveCleanupPending = false
+        this.scheduleArchivedCleanup()
+      })
+    this.archiveCleanup = cleanup
+  }
+
+  private async removeArchivedAssignments(
+    table: KvTable<SessionId, RoleTeamAssignmentRecord>,
+    archived: ReadonlySet<SessionId>,
+  ): Promise<void> {
+    const children: SessionId[] = []
+    for (const [childId, record] of table.entries()) {
+      if (archived.has(childId) || archived.has(record.leaderId)) children.push(childId)
+    }
+    for (const childId of children) {
+      try {
+        await table.delete(childId)
+        this.lastLeaderMessages.delete(childId)
+      } catch (error: unknown) {
+        this.ctx.logger.warn(`Agent Team role association for archived session "${childId}" could not be removed: ${String(error)}`)
+      }
+    }
   }
 
   private presetOfAgent(agent: Agent): string | undefined {
@@ -316,13 +395,15 @@ export class AgentTeamRoleService extends TypertRemoteService {
   roleTeamOf(agent: Agent): RoleTeamContext | undefined {
     const table = this.liveTable()
     if (table === undefined) return undefined
+    if (this.isArchived(agent.id)) return undefined
     if (agent.session.header.origin === 'subagent' || agent.session.header.origin === 'side') return undefined
     const role = this.roleOfAgent(agent)
     if (role === undefined) return undefined
     if (role === AGENT_TEAM_ROUTER_ROLE) {
       const rows = [...table.entries()]
         .filter(([, record]) => record.leaderId === agent.id)
-        .filter(([childId]) => {
+        .filter(([childId, record]) => {
+          if (this.isArchived(childId) || this.isArchived(record.leaderId)) return false
           const child = this.ctx.agents.get(childId)
           if (child === undefined) return true
           const childRole = this.roleOfAgent(child)
@@ -338,6 +419,7 @@ export class AgentTeamRoleService extends TypertRemoteService {
     const record = table.get(agent.id)
     const leaderAgent = record === undefined ? undefined : this.ctx.agents.get(record.leaderId)
     const leaderVisible = record !== undefined
+      && !this.isArchived(record.leaderId)
       && (leaderAgent === undefined || this.roleOfAgent(leaderAgent) === AGENT_TEAM_ROUTER_ROLE)
     return {
       role,
@@ -357,11 +439,15 @@ export class AgentTeamRoleService extends TypertRemoteService {
 
   /**
    * Return every router-to-subordinate association for the owner UI.
-   * @returns detached association views ordered by attachment time and subordinate id.
+   * Associations involving an archived Session are omitted.
+   * @returns detached active association views ordered by attachment time and subordinate id.
    */
   @Remote
   listAssignments(): Promise<RoleTeamAssignmentView[]> {
-    const rows = [...this.table().entries()].sort(compareAssignments)
+    const archived = this.archivedSessions()
+    const rows = [...this.table().entries()]
+      .filter(([childId, record]) => !archived.has(childId) && !archived.has(record.leaderId))
+      .sort(compareAssignments)
     return Promise.resolve(rows.map(([childId, record]) => assignmentViewOf(childId, record)))
   }
 
@@ -369,6 +455,7 @@ export class AgentTeamRoleService extends TypertRemoteService {
    * List other ordinary `agent-team-*` Sessions visible to one role Session.
    * Live Sessions use their current preset. Cold Sessions are observed from
    * persistence and included when their projected preset belongs to the role group.
+   * Archived Sessions and associations to archived Sessions are omitted.
    * @param caller - exact live Agent Team role Session requesting the directory.
    * @param signal - cancellation for corpus and cold-Session observations.
    * @returns detached role Sessions other than the caller in deterministic order.
@@ -382,13 +469,15 @@ export class AgentTeamRoleService extends TypertRemoteService {
         'TEAM_ROLE_UNAUTHORIZED',
       )
     }
-    if (this.roleOfAgent(caller) === undefined) {
+    if (this.isArchived(caller.id) || this.roleOfAgent(caller) === undefined) {
       throw new TeamError(`session "${caller.id}" is not an Agent Team role session`, 'TEAM_ROLE_NOT_MEMBER')
     }
     const table = this.table()
+    const archived = this.archivedSessions()
     const assignments = new Map<SessionId, SessionId>()
     const routerLabels = new Map<SessionId, string>()
     for (const [childId, record] of table.entries()) {
+      if (archived.has(childId) || archived.has(record.leaderId)) continue
       assignments.set(childId, record.leaderId)
       if (!routerLabels.has(record.leaderId)) routerLabels.set(record.leaderId, record.leaderLabel)
     }
@@ -401,7 +490,8 @@ export class AgentTeamRoleService extends TypertRemoteService {
     for (const record of records) {
       signal?.throwIfAborted()
       const id = record.header.id
-      if (id === caller.id || record.header.origin === 'subagent' || record.header.origin === 'side') continue
+      if (id === caller.id || archived.has(id)
+        || record.header.origin === 'subagent' || record.header.origin === 'side') continue
       const live = liveAgents.get(id)
       let identity: RoleSessionIdentity | undefined
       let currentLabel: string | undefined
@@ -430,6 +520,7 @@ export class AgentTeamRoleService extends TypertRemoteService {
       const assignedLeader = assignments.get(id)
       const leaderAgent = assignedLeader === undefined ? undefined : this.ctx.agents.get(assignedLeader)
       const leaderId = assignedLeader !== undefined
+        && !archived.has(assignedLeader)
         && (leaderAgent === undefined || this.roleOfAgent(leaderAgent) === AGENT_TEAM_ROUTER_ROLE)
         ? assignedLeader
         : undefined
@@ -448,7 +539,7 @@ export class AgentTeamRoleService extends TypertRemoteService {
   /**
    * Assign one subordinate role Session to a router, replacing its previous router.
    * Only a Session using an `agent-team-router` preset may lead, and only a
-   * non-router `agent-team-*` Session may be attached.
+   * non-router `agent-team-*` Session may be attached. Archived Sessions cannot join.
    * @param leaderSessionId - Session using the Agent Team router preset.
    * @param childSessionId - subordinate Session using another Agent Team role preset.
    * @param signal - cancellation checked before resolution and before the durable write.
@@ -471,6 +562,14 @@ export class AgentTeamRoleService extends TypertRemoteService {
       this.describeSession(childSessionId, signal),
     ])
     signal?.throwIfAborted()
+    for (const sessionId of [leaderSessionId, childSessionId]) {
+      if (this.isArchived(sessionId)) {
+        throw new TeamError(
+          `session "${sessionId}" is archived and cannot join an Agent Team role group`,
+          'TEAM_ROLE_SESSION_NOT_ELIGIBLE',
+        )
+      }
+    }
     const leaderIdentity = leader.identity
     if (leaderIdentity === undefined || leaderIdentity.role !== AGENT_TEAM_ROUTER_ROLE) {
       throw new TeamError(
@@ -586,6 +685,12 @@ export class AgentTeamRoleService extends TypertRemoteService {
       throw new TeamError(`session "${caller.id}" is not an Agent Team role session`, 'TEAM_ROLE_NOT_MEMBER')
     }
     const table = this.table()
+    if (target !== undefined && this.isArchived(target)) {
+      throw new TeamError(
+        `session "${target}" is archived and unavailable for Agent Team delivery`,
+        'TEAM_ROLE_TARGET_UNAVAILABLE',
+      )
+    }
     let recipient: SessionId
     if (team.role === AGENT_TEAM_ROUTER_ROLE) {
       if (target === undefined) {
@@ -723,6 +828,12 @@ export class AgentTeamRoleService extends TypertRemoteService {
 
   /** Resolve a live or cold ordinary Session to its Agent, restoring it when necessary. */
   private resolveAgent(sessionId: SessionId): Promise<Agent> {
+    if (this.isArchived(sessionId)) {
+      return Promise.reject(new TeamError(
+        `session "${sessionId}" is archived and unavailable for Agent Team delivery`,
+        'TEAM_ROLE_TARGET_UNAVAILABLE',
+      ))
+    }
     const live = this.ctx.agents.get(sessionId)
     if (live !== undefined) return Promise.resolve(live)
     const pending = this.resumes.get(sessionId)
@@ -735,6 +846,12 @@ export class AgentTeamRoleService extends TypertRemoteService {
   }
 
   private async resumeAgent(sessionId: SessionId): Promise<Agent> {
+    if (this.isArchived(sessionId)) {
+      throw new TeamError(
+        `session "${sessionId}" is archived and unavailable for Agent Team delivery`,
+        'TEAM_ROLE_TARGET_UNAVAILABLE',
+      )
+    }
     const signal = this.lifetime.signal
     let observation: SessionObservation
     try {
@@ -848,6 +965,7 @@ export class AgentTeamRoleService extends TypertRemoteService {
     turn: number,
     reason: TurnEndReason,
   ): void {
+    if (this.isArchived(childId) || this.isArchived(record.leaderId)) return
     const previous = this.lastLeaderMessages.get(childId)
     this.lastLeaderMessages.delete(childId)
     let body: string
@@ -872,6 +990,7 @@ export class AgentTeamRoleService extends TypertRemoteService {
   }
 
   private async deliverCompletion(childId: SessionId, leaderId: SessionId, body: string): Promise<void> {
+    if (this.isArchived(childId) || this.isArchived(leaderId)) return
     let target: Agent
     try {
       target = await this.resolveAgent(leaderId)

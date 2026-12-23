@@ -2,7 +2,7 @@
 
 English | [中文](agent-team.zh.md)
 
-Types shared by the shared task board, router-led role groups, model tools, and host adapters. The [package README](../../packages/team/agent-team/README.md) owns coordination semantics; this page records durable and client-visible forms from [`packages/team/agent-team/src/types.ts`](../../packages/team/agent-team/src/types.ts).
+Types shared by the shared task board, router-led role groups, model tools, and host adapters. The [package README](../../packages/team/agent-team/README.md) owns coordination semantics; this page records durable and client-visible forms from [`types.ts`](../../packages/team/agent-team/src/types.ts) and the AT role classification in [`role.ts`](../../packages/team/agent-team/src/role.ts).
 
 ## Identity and historical roster
 
@@ -75,14 +75,14 @@ interface TeamTaskSnapshot {
 
 ## Router-led role groups
 
-A role Session uses an ordinary `agent-team-<role>` preset. Routers own one level of subordinate Sessions; a Session may have at most one router, and a router cannot be attached as a subordinate. Associations and the labels and capability descriptions captured at assignment live in the separate `agent_team_roles` storage domain, so they do not change any Session log. The service exposes current relationships through `roleTeamOf()`, lists all ordinary role Sessions through `listRoleSessions()`, and sends messages only between a router and its direct subordinates.
+AT role Sessions use the shipped display names `AT-router`, `AT-developer`, and `AT-tester`; their internal preset ids remain `agent-team-router`, `agent-team-developer`, and `agent-team-tester`, while `AT-*` ids are also recognized. `AT-router` is the main agent and owns one level of subordinate Sessions; each subordinate has at most one router, and a router cannot be attached as a subordinate or nested. Associations and the labels and capability descriptions captured at assignment live in the separate `agent_team_roles` storage domain, so they do not change any Session log. The service exposes current non-archived relationships through `roleTeamOf()`, lists non-archived ordinary role Sessions through `listRoleSessions()`, and sends messages only between a router and its direct subordinates. Archiving a Session removes its stored association; unarchiving does not restore it.
 
 ```ts type-equiv
 /** One model-facing member of a router-led Agent Team role group. */
 interface RoleTeamMember {
   /** Session identity used to address the member. */
   readonly sessionId: SessionId
-  /** Role suffix from the `agent-team-` preset identifier. */
+  /** Role suffix from an Agent Team role preset identifier. */
   readonly role: string
   /** Session title when available, or the Session id. */
   readonly label: string
@@ -135,7 +135,7 @@ interface RoleTeamAssignmentView {
 }
 ```
 
-A role Session receives its relationships as runtime context; every ordinary role Session can discover the others through the read-only `team_list_role_sessions` tool, and a subordinate’s completed final answer is delivered to its router as an `agent-message`.
+A role Session receives its current relationships as runtime context; the router sees only attached subordinates and must report a missing role as an error instead of doing that role's work. Every ordinary role Session can discover non-archived others through the read-only `team_list_role_sessions` tool, a router can target a direct subordinate by `session_id` or a unique `role`, and a subordinate’s completed final answer is delivered to its router as an `agent-message`.
 
 <a id="web-projection"></a>
 
@@ -204,7 +204,8 @@ roleTeamOf(agent: Agent): RoleTeamContext | undefined
 
 /**
  * Return every router-to-subordinate association for the owner UI.
- * @returns detached association views ordered by attachment time and subordinate id.
+ * Associations involving an archived Session are omitted.
+ * @returns detached active association views ordered by attachment time and subordinate id.
  */
 @Remote listAssignments(): Promise<RoleTeamAssignmentView[]>
 
@@ -212,6 +213,7 @@ roleTeamOf(agent: Agent): RoleTeamContext | undefined
  * List other ordinary `agent-team-*` Sessions visible to one role Session.
  * Live Sessions use their current preset. Cold Sessions are observed from
  * persistence and included when their projected preset belongs to the role group.
+ * Archived Sessions and associations to archived Sessions are omitted.
  * @param caller - exact live Agent Team role Session requesting the directory.
  * @param signal - cancellation for corpus and cold-Session observations.
  * @returns detached role Sessions other than the caller in deterministic order.
@@ -222,7 +224,7 @@ async listRoleSessions(caller: Agent, signal?: AbortSignal): Promise<RoleTeamDir
 /**
  * Assign one subordinate role Session to a router, replacing its previous router.
  * Only a Session using an `agent-team-router` preset may lead, and only a
- * non-router `agent-team-*` Session may be attached.
+ * non-router `agent-team-*` Session may be attached. Archived Sessions cannot join.
  * @param leaderSessionId - Session using the Agent Team router preset.
  * @param childSessionId - subordinate Session using another Agent Team role preset.
  * @param signal - cancellation checked before resolution and before the durable write.

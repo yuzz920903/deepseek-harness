@@ -51,7 +51,7 @@ Ask the Lead to start a subagent to review the diff, add a review task, and wait
 The task tools complement the ordinary subagent controls:
 
 - **Manage the task board** — `team_task_create`, `team_task_list`, `team_task_get`, and `team_task_update` add, browse, read, and update shared tasks.
-- **Discover role Sessions** — `team_list_role_sessions` lists other ordinary `agent-team-*` Sessions with their roles, labels, capabilities, and assigned routers.
+- **Discover role Sessions** — `team_list_role_sessions` lists other ordinary non-archived AT role Sessions with their roles, labels, capabilities, and assigned routers.
 - **Wait for inbox input** — `wait_agent` belongs to `@deepseek-ai/dsh-tool-subagent-control` and remains available without this package.
 - **Create and reach teammates** — `subagent`, `subagent_fork`, `send_message`, `list_agents`, and `interrupt_agent` come from the subagent tool packages and are unchanged by this package.
 
@@ -61,13 +61,13 @@ Task `owner` arguments accept the names that `list_agents` shows: `lead`, a full
 
 ### Role-team discovery and messaging
 
-Every ordinary `agent-team-<role>` Session receives `team_list_role_sessions`. Role Sessions with a router or at least one direct subordinate also receive `team_send_message`: a router must pass a direct subordinate's Session id, while a subordinate may omit the id to message its router. The tool resolves a cold recipient through the Agent registry and preset registry, steers the accepted message into its inbox, and returns only acceptance. A subordinate's final assistant answer is reported to its router automatically when a turn completes.
+Every ordinary AT role Session receives `team_list_role_sessions`. Role Sessions with a router or at least one direct subordinate also receive `team_send_message`: a router passes a direct subordinate's `session_id`, or `role` when exactly one current direct subordinate has that role, while a subordinate may omit the target to message its router. A missing or ambiguous role fails and never falls back to another role. Archiving a subordinate removes it from the router's current context, so the next model request sees the missing role. The tool resolves a cold recipient through the Agent registry and preset registry, steers the accepted message into its inbox, and returns only acceptance. A subordinate's final assistant answer is reported to its router automatically when a turn completes.
 
 ### What success and failure look like
 
 Task tools return compact JSON task views or pages. Stale revisions, unauthorized actions, and unready tasks return errors.
 
-Role tools return compact JSON; non-role callers, missing relationships, and unavailable target Sessions return errors.
+Role tools return compact JSON; non-role callers, missing relationships, unavailable target Sessions, and missing or ambiguous roles return errors (`TEAM_ROLE_UNAVAILABLE` and `TEAM_ROLE_AMBIGUOUS`).
 
 -----
 
@@ -98,7 +98,7 @@ The adapter is built on five commitments:
 
 ### Policy and tools
 
-One plugin registration provides a dynamic `team:policy` section and four task tools in an `AgentToolRegistry` that `ctx.tools` includes. The section and each Agent's tool set follow the Agent's root Session selection, including fork children. An unavailable root disables Team tools and guidance. Tree authority comes from `ctx.subagents.rootOf(agent)`; task owners remain Session ids in `ctx.agentTeams`. Owner arguments resolve through `ctx.subagents.resolveName()`, which grants no authority. Results replace the saved `ownerId` and `ownerName` fields with `owner: ownerName ?? ownerId`. Displaying a task or editing its content requires no descendant catalog reads. Identity, discovery, communication, and waiting belong to [subagent controls](../../subagent/tool-subagent-control/README.md) and keep that ownership when Team mode switches; enabling Team mode removes only their result report instruction. The subagent runtime delivers final results. Every ordinary role Session receives `team_list_role_sessions` and the `agent-team:roles` runtime context from the same registry; a router or subordinate relationship adds `team_send_message`, and `ctx.agentTeamRoles` owns relationship authorization and delivery.
+One plugin registration provides a dynamic `team:policy` section and four task tools in an `AgentToolRegistry` that `ctx.tools` includes. The section and each Agent's tool set follow the Agent's root Session selection, including fork children. An unavailable root disables Team tools and guidance. Tree authority comes from `ctx.subagents.rootOf(agent)`; task owners remain Session ids in `ctx.agentTeams`. Owner arguments resolve through `ctx.subagents.resolveName()`, which grants no authority. Results replace the saved `ownerId` and `ownerName` fields with `owner: ownerName ?? ownerId`. Displaying a task or editing its content requires no descendant catalog reads. Identity, discovery, communication, and waiting belong to [subagent controls](../../subagent/tool-subagent-control/README.md) and keep that ownership when Team mode switches; enabling Team mode removes only their result report instruction. The subagent runtime delivers final results. Every ordinary role Session receives `team_list_role_sessions` and the `agent-team:roles` runtime context from the same registry; a live relationship adds `team_send_message`, whose `session_id` or unique `role` target is checked against the current non-archived relationships, and `ctx.agentTeamRoles` owns relationship authorization and delivery.
 
 ### Scoped registration and teardown
 
@@ -167,15 +167,15 @@ The schemas are identical for the Lead and every descendant, including `subagent
 
 #### What the model sees
 
-Every ordinary `agent-team-*` Session receives `team_list_role_sessions`, which returns other ordinary role Sessions with their roles, labels, capabilities, and assigned routers. Every ordinary role Session also receives the `agent-team:roles` runtime context; a role Session with a router or direct subordinate additionally receives `team_send_message`, while an unassigned role Session sees the directory tool and a context line naming its role without a relationship or the message tool. Both role schemas appear in the [generated tool catalog](../../../docs/tool-catalog.md#deepseek-aidsh-tool-agent-team).
+Every ordinary AT role Session receives `team_list_role_sessions`, which returns other ordinary non-archived role Sessions with their roles, labels, capabilities, and assigned routers. Every ordinary role Session also receives the `agent-team:roles` runtime context; a role Session with a router or direct subordinate additionally receives `team_send_message`, while an unassigned role Session sees the directory tool and a context line naming its role without a relationship or the message tool. The role context lists only current attachments, and `team_send_message` accepts `session_id` or a unique `role` for a router; a missing or ambiguous role fails. Both role schemas appear in the [generated tool catalog](../../../docs/tool-catalog.md#deepseek-aidsh-tool-agent-team).
 
 #### Token effect
 
-`team_list_role_sessions` adds its fixed schema to every role Session and contributes result text only when called. `team_send_message` adds one schema only while a role relationship exists; the runtime context grows with direct membership.
+`team_list_role_sessions` adds its fixed schema to every role Session and contributes result text only when called. `team_send_message` adds one schema only while a role relationship exists; the runtime context grows with current direct membership and changes after attach, detach, or archive.
 
 #### KV Cache effect
 
-A role Session receives role tool schemas when created or when its relationship changes. A relationship change alters that Session's tool list and next runtime-context snapshot without changing unrelated Sessions.
+A role Session receives role tool schemas when created or when its relationship changes. A relationship or archive change alters that Session's tool list and next runtime-context snapshot without changing unrelated Sessions.
 
 ## Known Limitations and Deferred Work
 

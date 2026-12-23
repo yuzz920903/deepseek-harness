@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { AGENT_TEAM_ROLE_PRESET_ALIAS_PREFIX } from '@deepseek-ai/dsh-agent-team/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { NS } from './locales.ts'
@@ -58,6 +59,10 @@ function errorMessage(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason)
 }
 
+function roleLabel(role: string): string {
+  return `${AGENT_TEAM_ROLE_PRESET_ALIAS_PREFIX}${role}`
+}
+
 interface SubordinateRowProps {
   readonly option: RoleTeamSubordinateOption
   readonly disabled: boolean
@@ -73,7 +78,7 @@ function SubordinateRow({ option, disabled, onRemove, t }: SubordinateRowProps) 
     <li className={css.subordinate}>
       <span className={css.optionBody}>
         <span className={css.optionTitle}>{option.label}</span>
-        <span className={css.optionMeta}>{option.role} · <code>{option.sessionId}</code></span>
+        <span className={css.optionMeta}>{roleLabel(option.role)} · <code>{option.sessionId}</code></span>
       </span>
       <Button
         variant="ghost"
@@ -207,7 +212,7 @@ function AssignForm({ request, close, assign, unassign, t }: RoleTeamDialogBodyP
     <Modal
       open
       title={t('role.assignTitle')}
-      description={t('role.assignDescription', { role: request.childRole })}
+      description={t('role.assignDescription', { role: roleLabel(request.childRole) })}
       closeLabel={t('role.close')}
       onClose={closeIfIdle}
       className={css.dialog ?? ''}

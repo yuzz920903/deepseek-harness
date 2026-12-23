@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package adds the Shared tasks section to the Session panel, between Subagents and Background jobs, and provides Session-context-menu controls for assigning ordinary role Sessions to routers. Host projection frames keep task state current without a refresh control. Ordinary subagent navigation owns the member list and teammate conversations. The Web bundle loads this package; it adds no model-facing input.
+This package adds the Shared tasks section to the Session panel, between Subagents and Background jobs, opens a right-sidebar picker when a new AT Session is blank, and provides Session-context-menu controls for changing ordinary role-Session links. Host projection frames keep task state current without a refresh control. Ordinary subagent navigation owns the member list and teammate conversations. The Web bundle loads this package; it adds no model-facing input.
 
 ## Table of Contents
 
@@ -41,7 +41,9 @@ The panel draws the section title and grey total count badge from this package's
 
 ### Assign role Sessions
 
-Ordinary `agent-team-*` Sessions use the Session context menu for role-team management. Right-clicking a non-router role Session opens **Assign to router…**, which lists router Sessions from the current Session list with their attached counts, saves `assignSubordinate(routerId, childId)`, and offers **Remove from router** for an existing association. Right-clicking a router opens **Manage role team…**, which lists its attached Sessions and removes one at a time without closing the dialog. Both dialogs keep failures visible for retry and disable mutations while saving. The controls appear only when the current peer can call `agentTeamRoles/listAssignments`; the Host still enforces that only routers lead and routers cannot become subordinates. The dialogs select existing Sessions; they do not create Sessions, change presets, or nest routers.
+A blank Session using an AT preset opens the **Link Agent Team** tab in the right Sidebar. An `AT-router` tab lists nonblank, unattached AT subagent Sessions for multiple selection; a subagent tab lists nonblank AT router Sessions for one choice. Confirming calls `assignSubordinate`, sends the first user message (`Linked to {names}.`; Chinese: `已关联到{names}会话`) to complete Session creation, and rolls the association back if that message fails. **Not now** or closing the tab leaves the Session unlinked for manual linking later. The tab closes once the Session is linked; later changes use the Session context menu. Archived Sessions are excluded.
+
+Ordinary AT Sessions use the Session context menu for later role-team management. Right-clicking a subagent opens **Assign to router…**, which lists non-archived router Sessions from the current Session list with their attached counts, saves `assignSubordinate(routerId, childId)`, and offers **Remove from router** for an existing association. Right-clicking a router opens **Manage role team…**, which lists its attached Sessions and removes one at a time without closing the dialog. Both dialogs keep failures visible for retry and disable mutations while saving. The controls appear only when the current peer can call `agentTeamRoles/listAssignments`; the Host still enforces one router per subagent and that routers cannot become subordinates. The dialogs select existing peer Sessions; they do not create Sessions, change presets, or nest routers.
 
 -----
 
@@ -51,7 +53,7 @@ Ordinary `agent-team-*` Sessions use the Session context menu for role-team mana
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The Client export registers its locale dictionaries, its `sessionPanelActivities` activity (`id: 'shared-tasks'`, `order: 250`, `showOnIsland: false`), its keyed `conversation.session.panel.activity.item.content` slot, its model-menu slots, and, while `remoteAccess` allows `agentTeamRoles/listAssignments`, a Session context-menu contribution plus a `shell.overlay` dialog. It mounts no Remote namespace. The [model menu](../ui-model-selection/README.md#use-this-package) owns pane navigation and focus return; Team contributes its trigger icon through `conversation.input.model.teamIcon`, the root summary through `conversation.input.model.options`, and settings through `conversation.input.model.pane` with key `agent-team`. Disposing the plugin fiber removes its registrations.
+The Client export registers its locale dictionaries, its `sessionPanelActivities` activity (`id: 'shared-tasks'`, `order: 250`, `showOnIsland: false`), its keyed `conversation.session.panel.activity.item.content` slot, its model-menu slots, and, while `remoteAccess` allows `agentTeamRoles/listAssignments`, its right-sidebar link tab, Session context-menu contribution, and `shell.overlay` dialog. The link controller follows the current blank AT Session, reads the optional Workspace archive set so archived peers stay hidden, and opens one link tab until the user confirms, dismisses, or starts the Session. It mounts no Remote namespace. The [model menu](../ui-model-selection/README.md#use-this-package) owns pane navigation and focus return; Team contributes its trigger icon through `conversation.input.model.teamIcon`, the root summary through `conversation.input.model.options`, and settings through `conversation.input.model.pane` with key `agent-team`. Disposing the plugin fiber removes its registrations.
 
 The Session panel owns showing, grouping, folding, scrolling, and dismissing the `shared-tasks` activity section. The activity reads the current Session's `agentTeam` projection from `ctx.sessions`, projecting nondeleted tasks and any projection failure into `SessionPanelActivityItem` rows while enabled; `TeamTaskContent` reads the same projection through `useProjection('agentTeam')`. Task IDs, dependencies, readiness, write scopes, and write scope warnings remain in task data but are not displayed as detail fields.
 
@@ -61,6 +63,9 @@ The [Chat visibility policy](../ui-chat/src/client/contract/chat-visibility.ts) 
 |---|---|
 | [`src/client/mount.ts`](src/client/mount.ts) | Locale, Session panel section, model-menu, and role-team menu registrations |
 | [`src/client/RoleTeamDialog.tsx`](src/client/RoleTeamDialog.tsx) | Router assignment and role-team management dialogs |
+| [`src/client/RoleTeamLink.tsx`](src/client/RoleTeamLink.tsx) | New-session role-link tab body and title |
+| [`src/client/role-team-link.ts`](src/client/role-team-link.ts) | Link-option filtering, assignment cache, auto-open, and confirm transaction |
+| [`src/client/RoleTeamLink.module.css`](src/client/RoleTeamLink.module.css) | Role-link tab layout and menu labels |
 | [`src/client/TeamBoard.tsx`](src/client/TeamBoard.tsx) | Projection-derived task section |
 | [`src/client/locales.ts`](src/client/locales.ts) | Panel and command copy in eight languages |
 | [`src/index.ts`](src/index.ts) | Inert Host entry |
@@ -92,8 +97,8 @@ No direct effect; the Team tools and ordinary conversation submission own any la
 <a id="known-limitations-and-deferred-work"></a>
 
 - **No mailbox timeline** — the panel displays tasks, not messages.
-- **No lifecycle or workspace controls** — the panel cannot spawn, rename, delete, or interrupt teammates, and write scopes remain advisory metadata.
-- **Role dialogs select existing Sessions** — assigning or removing a router never creates a Session, changes a preset, or nests one router under another.
+- **No lifecycle controls** — the role UI cannot create peers, delete Sessions, or interrupt teammates; archiving a Session in the Session menu removes it from team context, and write scopes remain advisory metadata.
+- **Linking chooses existing peers** — confirming the new-session picker sends the first message only to complete the current blank Session; the picker and dialogs never change presets or nest routers.
 
 <a id="dev-note"></a>
 ### Dev Note

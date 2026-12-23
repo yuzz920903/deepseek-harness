@@ -7,7 +7,12 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import type { RoleTeamContext, RoleTeamMember } from '@deepseek-ai/dsh-agent-team'
+import {
+  TeamError,
+  agentTeamPositionOfRole,
+  type RoleTeamContext,
+  type RoleTeamMember,
+} from '@deepseek-ai/dsh-agent-team'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { defineTool, ToolArgsError, ToolContextUnavailableError } from '@deepseek-ai/dsh-tools'
@@ -17,8 +22,6 @@ import { AgentToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 export const ROLE_TEAM_TOOL_NAMES: readonly string[] = ['team_send_message']
 /** Tool shown to every Agent Team role Session for role-group discovery. */
 export const ROLE_TEAM_DISCOVERY_TOOL_NAMES: readonly string[] = ['team_list_role_sessions']
-const ROUTER_ROLE = 'router'
-
 const ROLE_DIRECTORY_VALUE_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -57,26 +60,27 @@ function memberLine(member: RoleTeamMember, label: string): string {
  * @returns model-visible relationship text.
  */
 function roleContextText(team: RoleTeamContext): string {
-  if (team.role === ROUTER_ROLE) {
+  if (agentTeamPositionOfRole(team.role) === 'leader') {
     const lines = [
-      'You are the router for an Agent Team role group.',
-      'Understand the user request, split it into concrete tasks, delegate each task to a subordinate whose role and capabilities fit, and integrate their reports.',
+      'You are the main agent (AT-router) for this Agent Team.',
+      'Understand the request, split it into concrete tasks, delegate each to a currently attached subagent whose role fits, and integrate their reports.',
     ]
     if (team.subordinates.length === 0) {
-      lines.push('No subordinate sessions are attached yet. Ask the user to attach role sessions to this router.')
+      lines.push('No subagents are currently attached. If a required role is missing, report it as an error instead of doing that role\'s work yourself.')
     } else {
-      lines.push('Attached subordinate sessions:')
+      lines.push('Current attached subagents (this list updates after attach, detach, or archive):')
       for (const member of team.subordinates) lines.push(memberLine(member, 'subordinate'))
+      lines.push('Use only this current list. If a required role is missing, reassign the work to a suitable attached role; if none fits, report the missing role as an error and do not do that work yourself.')
       lines.push('When a subordinate finishes a turn, its final answer is delivered to you automatically.')
     }
     return lines.join('\n')
   }
-  const lines = [`You are the ${team.role} role in an Agent Team role group.`]
+  const lines = [`You are the ${team.role} subagent in an Agent Team.`]
   if (team.leader === undefined) {
-    lines.push('No router is attached to this session yet. Wait for the user or router instructions.')
+    lines.push('No main agent is attached. Report that the team is incomplete and wait for user or router instructions.')
   } else {
-    lines.push(`Your router leader: ${JSON.stringify(team.leader.label)} (${team.leader.sessionId}); role: ${team.leader.role}${capabilitySuffix(team.leader)}.`)
-    lines.push('When your turn completes, your final answer is delivered to your router automatically. Put the complete result and relevant evidence in your final answer.')
+    lines.push(`Your main agent: ${JSON.stringify(team.leader.label)} (${team.leader.sessionId}); role: ${team.leader.role}${capabilitySuffix(team.leader)}.`)
+    lines.push('Complete assigned work within your role. Your final answer is delivered to the main agent automatically; include results, evidence, and blockers.')
   }
   return lines.join('\n')
 }
@@ -170,15 +174,20 @@ export function registerRoleTeamTools(ctx: Context, tools: AgentToolRegistry): v
     host: 'independent',
     description:
       'Send a message to a session in your Agent Team role group. '
-      + 'A router must pass session_id naming one of its direct subordinate sessions. '
-      + 'A subordinate role session may omit session_id to message its router, or pass its router session id. '
+      + 'A router must pass session_id naming one direct subordinate, or role when exactly one direct subordinate has that role. '
+      + 'A subordinate role session may omit both to message its router, or pass its router session id. '
       + 'A working recipient receives the message at its next step; an idle recipient starts a new turn. '
       + 'Acceptance confirms inbox delivery, not a reply. '
+      + 'A missing role fails; it never falls back to another role. '
       + 'A subordinate\'s final answer is reported to its router automatically when its turn completes.',
     parameters: {
       session_id: {
         type: 'string',
-        description: 'Target session id from your team context. Required for a router; subordinate role sessions may omit it to message their router.',
+        description: 'Target session id from your team context. A router supplies session_id or role; a subordinate may omit both to message its router.',
+      },
+      role: {
+        type: 'string',
+        description: 'For a router, the target role when exactly one direct subordinate has it. Fails when the role is absent or ambiguous.',
       },
       message: {
         type: 'string',
@@ -198,13 +207,40 @@ export function registerRoleTeamTools(ctx: Context, tools: AgentToolRegistry): v
       const caller = exec.agent
       if (caller === undefined) throw new ToolContextUnavailableError('team_send_message requires a calling agent')
       if (args.message.trim().length === 0) throw new ToolArgsError(['message must contain non-whitespace text'])
+      if (args.session_id !== undefined && args.role !== undefined) {
+        throw new ToolArgsError(['pass session_id or role, not both'])
+      }
       if (args.session_id !== undefined && args.session_id.trim() === '') {
         throw new ToolArgsError(['session_id must be nonblank when supplied'])
       }
-      const target = args.session_id === undefined ? undefined : brandString<SessionId>(args.session_id)
+      if (args.role !== undefined && args.role.trim() === '') {
+        throw new ToolArgsError(['role must be nonblank when supplied'])
+      }
       const roles = ctx.get('agentTeamRoles')
       if (roles === undefined) {
         throw new ToolContextUnavailableError('team_send_message requires Agent Team role storage')
+      }
+      let target = args.session_id === undefined ? undefined : brandString<SessionId>(args.session_id)
+      if (args.role !== undefined) {
+        const team = roles.roleTeamOf(caller)
+        if (team === undefined) {
+          throw new TeamError(`session "${caller.id}" is not an Agent Team role session`, 'TEAM_ROLE_NOT_MEMBER')
+        }
+        if (agentTeamPositionOfRole(team.role) !== 'leader') {
+          throw new TeamError('only a router can target a subordinate role', 'TEAM_ROLE_NOT_LEADER')
+        }
+        const matches = team.subordinates.filter(member => member.role === args.role)
+        const match = matches[0]
+        if (match === undefined) {
+          throw new TeamError(`no attached subordinate has role "${args.role}"`, 'TEAM_ROLE_UNAVAILABLE')
+        }
+        if (matches.length > 1) {
+          throw new TeamError(
+            `multiple attached subordinates have role "${args.role}"; pass session_id`,
+            'TEAM_ROLE_AMBIGUOUS',
+          )
+        }
+        target = match.sessionId
       }
       const messageId = await roles.sendMessage(
         caller,

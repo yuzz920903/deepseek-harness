@@ -54,7 +54,7 @@ The `chat` preset limits model calls to `web_search` and `web_fetch` through its
 
 The `minimal` agent preset uses a persistent shell, the `read_image` tool, and a fixed persona, with automatic history compaction and the idle-session `/compact` command. It shares the Host token meter and owns an isolated compaction backend. [Compaction configuration and retention](../../compaction/compaction-basic/README.md#use-this-package) follow the existing backend. Image reads reuse the Host filesystem and attachment store and require an image-capable model; text read, write, and edit tools remain excluded.
 
-The `agent-team-router`, `agent-team-developer`, and `agent-team-tester` presets form a manually linked role group. The router reads files, splits work, dispatches tasks to attached Sessions, and integrates their reports; the developer writes code and unit tests and manages Git after tests pass; the tester owns deployment, CI/CD, and integration tests. Session context menus attach non-router role Sessions to routers, and Team role tools let ordinary role Sessions discover one another and message their router or direct subordinates.
+The shipped `AT-router` (`agent-team-router`), `AT-developer` (`agent-team-developer`), and `AT-tester` (`agent-team-tester`) presets form a manually linked role group. A new blank AT Session opens a right-sidebar picker: a router selects unassigned AT subagents, a subagent selects one AT router, and confirming links them before sending the first user message to complete creation. The router reads files, splits work, dispatches tasks to attached Sessions, and integrates their reports; the developer writes code and unit tests and commits after tests pass; the tester owns deployment, CI/CD, and integration tests. Session context menus manage existing links, and Team role tools let ordinary role Sessions discover one another and message their router or direct subordinates.
 
 `--host` and `--port` configure the listener; `--tls-cert` and `--tls-key` make it serve HTTPS; `--public-url` names the advertised public HTTP(S) root the GUI is reached at behind a prefix-stripping proxy, and `--trusted-host` adds further accepted authorities. All are described under [Listening, trust, and public deployments](#public-deployments), and the `tls` field those flags set is documented with the [carrier's config](../../../docs/subsystems/web-server.md#config):
 
@@ -183,7 +183,7 @@ The catalog is logged at the first step and remains stable until its entries cha
 
 #### What the model sees
 
-The `agent-team-router` preset uses a router persona with read-only file and search tools. The `agent-team-developer` and `agent-team-tester` presets use their own personas with coding, shell, workspace search, job, compaction, and web tools. Every ordinary `agent-team-*` Session receives its role as runtime context; an attached Session also receives its direct router or subordinate relationships. Direct relationships add `team_send_message`, while every role Session can list the group through `team_list_role_sessions`.
+The `AT-router` preset uses a main-agent persona with read-only file and search tools. The `AT-developer` and `AT-tester` presets use subagent personas with coding, shell, workspace search, job, compaction, and web tools. Every ordinary AT role Session receives runtime context naming its role and current direct relationships; a router sees only its currently attached subagents and must report a missing role as an error instead of doing that role's work, while a subordinate names its router. Direct relationships add `team_send_message`: a router targets one direct subordinate by `session_id` or by a unique `role`, and a missing or ambiguous role fails. Archiving a Session removes it from the current team context. Every role Session can list the group through `team_list_role_sessions`.
 
 #### Token effect
 
@@ -191,7 +191,7 @@ The router preset omits shell tools, and the developer and tester presets omit s
 
 #### KV Cache effect
 
-Each role preset has a stable persona and tool prefix. Attaching or detaching a Session changes the runtime-context snapshots and `team_send_message` visibility of the affected router and subordinate Sessions without changing unrelated Sessions.
+Each role preset has a stable persona and tool prefix. Attaching, detaching, or archiving a Session changes the runtime-context snapshots and `team_send_message` visibility of the affected router and subordinate Sessions without changing unrelated Sessions.
 
 ### Creator persona
 

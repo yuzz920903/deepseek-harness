@@ -17,13 +17,18 @@ import SessionTitleService from '@deepseek-ai/dsh-session-title'
 import SubagentService from '@deepseek-ai/dsh-subagent'
 import Storage from '@deepseek-ai/dsh-storage'
 import { DomainFacility } from '@deepseek-ai/dsh-storage-domain'
+import WorkspaceRegistry from '@deepseek-ai/dsh-workspace'
 import { MemoryMediaPool, MemoryStorageBackend } from '../../../storage/storage-domain/tests/helpers/memory-backend.ts'
 import {
   MockAdapter,
   textResponse,
 } from '../../../core/agent-loop/tests/mock-adapter.ts'
 import { mountWorkingDirectoryFixture } from '../../../subagent/subagent/tests/working-directory-fixture.ts'
-import TeamService, { AgentTeamRoleService } from '../src/index.ts'
+import TeamService, {
+  AgentTeamRoleService,
+  agentTeamPositionOfRole,
+  agentTeamRoleOfPreset,
+} from '../src/index.ts'
 import { agentTeamRoleDomainSpec } from '../src/role-team.ts'
 import { TestSessionQuery } from './test-session-query.ts'
 
@@ -43,7 +48,11 @@ afterEach(async () => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
-async function setup(script: ConstructorParameters<typeof MockAdapter>[0] = [], pool = new MemoryMediaPool()) {
+async function setup(
+  script: ConstructorParameters<typeof MockAdapter>[0] = [],
+  pool = new MemoryMediaPool(),
+  options: { readonly workspaceRegistry?: boolean } = {},
+) {
   const ctx = new Context()
   contexts.push(ctx)
   await mountAgentLoopTestDependencies(ctx)
@@ -59,6 +68,7 @@ async function setup(script: ConstructorParameters<typeof MockAdapter>[0] = [], 
   const facility = new DomainFacility(ctx, { backend: 'memory', routes: {} })
   ctx.storage.mount('domain', facility)
   ctx.provide('storageDomain', facility)
+  if (options.workspaceRegistry === true) await ctx.plugin(WorkspaceRegistry)
   const teamFiber = await ctx.plugin(TeamService)
   await vi.waitFor(() => { expect(ctx.get('agentTeamRoles')).toBeDefined() })
   const adapter = new MockAdapter(script)
@@ -213,6 +223,26 @@ function fakeObservation(
 }
 
 describe('router-led Agent Team roles', () => {
+  it('classifies the router as leader and every other AT role as a subordinate', () => {
+    expect(agentTeamRoleOfPreset('agent-team-router')).toBe('router')
+    expect(agentTeamRoleOfPreset('AT-developer')).toBe('developer')
+    expect(agentTeamRoleOfPreset('standard')).toBeUndefined()
+    expect(agentTeamRoleOfPreset('AT-')).toBeUndefined()
+    expect(agentTeamPositionOfRole('router')).toBe('leader')
+    expect(agentTeamPositionOfRole('developer')).toBe('subordinate')
+    expect(agentTeamPositionOfRole('tester')).toBe('subordinate')
+  })
+
+  it('accepts AT-prefixed role preset identifiers for router-led associations', async () => {
+    const { ctx } = await setup()
+    const router = await createAgent(ctx, 'at-prefix-router', 'AT-router')
+    const developer = await createAgent(ctx, 'at-prefix-developer', 'AT-developer')
+    await ctx.agentTeamRoles.assignSubordinate(router.id, developer.id)
+    expect(ctx.agentTeamRoles.roleTeamOf(router)?.subordinates).toEqual([
+      expect.objectContaining({ sessionId: developer.id, role: 'developer' }),
+    ])
+  })
+
   it('associates non-router roles with routers and exposes both sides of the relationship', async () => {
     const { ctx } = await setup()
     const router = await createAgent(ctx, 'router-role', 'agent-team-router')
@@ -505,6 +535,98 @@ describe('router-led Agent Team roles', () => {
       { sessionId: 'ghost-a', role: 'tester', label: 'Ghost A' },
       { sessionId: 'ghost-b', role: 'developer', label: 'Ghost B' },
     ])
+  })
+
+  it('removes archived role links, excludes archived sessions, and does not restore links on unarchive', async () => {
+    const { ctx } = await setup([], new MemoryMediaPool(), { workspaceRegistry: true })
+    const router = await createAgent(ctx, 'archive-router', 'agent-team-router')
+    const developer = await createAgent(ctx, 'archive-developer', 'agent-team-developer')
+    const tester = await createAgent(ctx, 'archive-tester', 'agent-team-tester')
+    await ctx.agentTeamRoles.assignSubordinate(router.id, developer.id)
+    await ctx.agentTeamRoles.assignSubordinate(router.id, tester.id)
+    const changes: [SessionId, SessionId | undefined][] = []
+    const off = ctx.on('agent-team/roles-changed', (childId, leaderId) => {
+      changes.push([childId, leaderId])
+    })
+
+    await ctx.workspaceRegistry.archiveSession(developer.id)
+    expect(ctx.agentTeamRoles.roleTeamOf(router)?.subordinates.map(member => member.sessionId))
+      .toEqual([tester.id])
+    expect(changes).toContainEqual([developer.id, undefined])
+    await vi.waitFor(async () => {
+      expect((await ctx.agentTeamRoles.listAssignments()).map(item => item.childId)).toEqual([tester.id])
+    })
+    expect((await ctx.agentTeamRoles.listRoleSessions(router)).map(member => member.sessionId))
+      .not.toContain(developer.id)
+    await expect(ctx.agentTeamRoles.assignSubordinate(router.id, developer.id))
+      .rejects.toMatchObject({ code: 'TEAM_ROLE_SESSION_NOT_ELIGIBLE' })
+    await expect(ctx.agentTeamRoles.sendMessage(
+      router,
+      developer.id,
+      [{ type: 'text', text: 'stale task' }],
+      { signal: new AbortController().signal },
+    )).rejects.toMatchObject({ code: 'TEAM_ROLE_TARGET_UNAVAILABLE' })
+
+    await ctx.workspaceRegistry.unarchiveSession(developer.id)
+    expect(ctx.agentTeamRoles.roleTeamOf(router)?.subordinates.map(member => member.sessionId))
+      .toEqual([tester.id])
+    expect(await ctx.agentTeamRoles.listAssignments()).toHaveLength(1)
+
+    await ctx.workspaceRegistry.archiveSession(router.id)
+    expect(ctx.agentTeamRoles.roleTeamOf(tester)).toMatchObject({ role: 'tester', subordinates: [] })
+    expect(ctx.agentTeamRoles.roleTeamOf(tester)?.leader).toBeUndefined()
+    await vi.waitFor(async () => {
+      expect(await ctx.agentTeamRoles.listAssignments()).toEqual([])
+    })
+    expect((await ctx.agentTeamRoles.listRoleSessions(tester)).map(member => member.sessionId))
+      .not.toContain(router.id)
+    off()
+  })
+
+  it('hides stored archived links before background cleanup runs', async () => {
+    const pool = new MemoryMediaPool()
+    seedAssignments(pool, {
+      'archived-child': {
+        leaderId: 'seed-router',
+        childRole: 'developer',
+        childLabel: 'Archived Child',
+        childCapabilities: '',
+        leaderLabel: 'Seed Router',
+        leaderCapabilities: '',
+        attachedAt: 1,
+      },
+      'archived-router-child': {
+        leaderId: 'archived-router',
+        childRole: 'tester',
+        childLabel: 'Archived Router Child',
+        childCapabilities: '',
+        leaderLabel: 'Archived Router',
+        leaderCapabilities: '',
+        attachedAt: 2,
+      },
+      'active-child': {
+        leaderId: 'seed-router',
+        childRole: 'tester',
+        childLabel: 'Active Child',
+        childCapabilities: '',
+        leaderLabel: 'Seed Router',
+        leaderCapabilities: '',
+        attachedAt: 3,
+      },
+    })
+    const { ctx } = await setup([], pool)
+    ctx.provide('workspaceRegistry', {
+      archivedSessionIds: [
+        brandString<SessionId>('archived-child'),
+        brandString<SessionId>('archived-router'),
+      ],
+    } as never)
+    const router = await createAgent(ctx, 'seed-router', 'agent-team-router')
+
+    expect(ctx.agentTeamRoles.roleTeamOf(router)?.subordinates.map(member => member.sessionId))
+      .toEqual(['active-child'])
+    expect((await ctx.agentTeamRoles.listAssignments()).map(item => item.childId))
+      .toEqual(['active-child'])
   })
 
   it('refreshes stored metadata when the same subordinate changes role, label, or capabilities', async () => {

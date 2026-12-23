@@ -51,7 +51,7 @@ kind: "package-reference"
 任务工具补充普通 subagent 控制工具：
 
 - **管理任务板**——`team_task_create`、`team_task_list`、`team_task_get` 与 `team_task_update` 添加、浏览、读取与更新共享任务。
-- **发现角色会话**——`team_list_role_sessions` 列出其他普通 `agent-team-*` 会话及其角色、名称、能力与已挂载的 router。
+- **发现角色会话**——`team_list_role_sessions` 列出其他未归档的普通 AT 角色会话及其角色、名称、能力与已挂载的 router。
 - **等待收件箱输入** — `wait_agent` 属于 `@deepseek-ai/dsh-tool-subagent-control`，无需此包即可使用。
 - **创建和联系队友**——`subagent`、`subagent_fork`、`send_message`、`list_agents` 和 `interrupt_agent` 来自子代理工具包，本包不修改它们。
 
@@ -61,13 +61,13 @@ kind: "package-reference"
 
 ### 角色群发现与消息
 
-每个普通 `agent-team-<role>` 会话都会收到 `team_list_role_sessions`。拥有 router 或至少一个直接下属的角色会话还会收到 `team_send_message`：router 必须传入直接下属的 Session id，下属可以省略 id 以联系其 router。工具通过 Agent 注册表与预设注册表解析冷接收方，把已接受消息以 steer 送入其收件箱，只返回接受结果。下属在本轮完成时自动把最终助手答复回报给 router。
+每个普通 AT 角色会话都会收到 `team_list_role_sessions`。拥有 router 或至少一个直接下属的角色会话还会收到 `team_send_message`：router 传入直接下属的 `session_id`，或在当前只有一个直接下属具有该角色时传入 `role`；下属可以省略目标以联系其 router。角色缺失或存在多个匹配时失败，绝不回退到其他角色。归档下属会将其从 router 当前上下文中移除，因此下一次模型请求会看到缺失的角色。工具通过 Agent 注册表与预设注册表解析冷接收方，把已接受消息以 steer 送入其收件箱，只返回接受结果。下属在本轮完成时自动把最终助手答复回报给 router。
 
 ### 成功与失败的表现
 
 任务工具返回紧凑的 JSON 任务视图或分页。过期修订、未授权操作和未就绪任务返回错误。
 
-角色工具返回紧凑 JSON；非角色调用方、缺失的关系与不可用的目标会话会返回错误。
+角色工具返回紧凑 JSON；非角色调用方、缺失的关系、不可用的目标会话以及缺失或有歧义的角色都会返回错误（`TEAM_ROLE_UNAVAILABLE` 与 `TEAM_ROLE_AMBIGUOUS`）。
 
 -----
 
@@ -98,7 +98,7 @@ kind: "package-reference"
 
 ### 策略与工具
 
-一次插件注册提供动态的 `team:policy` 段落，以及 `ctx.tools` 所引入 `AgentToolRegistry` 中的四个任务工具。该段落和每个 Agent 的工具集合都跟随该 Agent 根 Session 的选择，包括 fork 子级。根不可用时禁用 Team 工具与指导。树权限从 `ctx.subagents.rootOf(agent)` 派生；在 `ctx.agentTeams` 中任务负责人保留为 Session id。所有者参数通过 `ctx.subagents.resolveName()` 解析，解析不授予权限。结果以 `owner: ownerName ?? ownerId` 取代保存的 `ownerId` 和 `ownerName` 字段。展示任务或编辑其内容无需读取后代目录。身份、发现、通信和等待属于 [subagent 控制工具](../../subagent/tool-subagent-control/README.zh.md)，切换 Team 模式时归属不变；开启 Team 模式只会去掉其中的结果汇报要求。subagent 运行时负责投递最终结果。每个普通角色会话都会从同一注册表收到 `team_list_role_sessions` 与 `agent-team:roles` 运行时上下文；router 或下属关系会额外提供 `team_send_message`，`ctx.agentTeamRoles` 负责关系授权和投递。
+一次插件注册提供动态的 `team:policy` 段落，以及 `ctx.tools` 所引入 `AgentToolRegistry` 中的四个任务工具。该段落和每个 Agent 的工具集合都跟随该 Agent 根 Session 的选择，包括 fork 子级。根不可用时禁用 Team 工具与指导。树权限从 `ctx.subagents.rootOf(agent)` 派生；在 `ctx.agentTeams` 中任务负责人保留为 Session id。所有者参数通过 `ctx.subagents.resolveName()` 解析，解析不授予权限。结果以 `owner: ownerName ?? ownerId` 取代保存的 `ownerId` 和 `ownerName` 字段。展示任务或编辑其内容无需读取后代目录。身份、发现、通信和等待属于 [subagent 控制工具](../../subagent/tool-subagent-control/README.zh.md)，切换 Team 模式时归属不变；开启 Team 模式只会去掉其中的结果汇报要求。subagent 运行时负责投递最终结果。每个普通角色会话都会从同一注册表收到 `team_list_role_sessions` 与 `agent-team:roles` 运行时上下文；存在在线关系时额外提供 `team_send_message`，其 `session_id` 或唯一 `role` 目标会按当前未归档关系校验，`ctx.agentTeamRoles` 负责关系授权和投递。
 
 ### 按作用域注册与拆除
 
@@ -167,15 +167,15 @@ Task changes do not end wait_agent calls, add inbox messages, or start idle agen
 
 #### 模型看到什么
 
-每个普通 `agent-team-*` 会话都会收到 `team_list_role_sessions`，它返回其他普通角色会话及其角色、名称、能力与已挂载的 router。每个普通角色会话也会收到 `agent-team:roles` 运行时上下文；拥有 router 或直接下属的角色会话还会收到 `team_send_message`，未挂载的角色会话只会看到目录工具和一条说明自身角色的上下文，不会看到角色关系或消息工具。两个角色 schema 都出现在[生成的工具目录](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-agent-team)中。
+每个普通 AT 角色会话都会收到 `team_list_role_sessions`，它返回其他未归档的普通角色会话及其角色、名称、能力与已挂载的 router。每个普通角色会话也会收到 `agent-team:roles` 运行时上下文；拥有 router 或直接下属的角色会话还会收到 `team_send_message`，未挂载的角色会话只会看到目录工具和一条说明自身角色的上下文，不会看到角色关系或消息工具。角色上下文只列出当前关联；`team_send_message` 面向 router 时接受 `session_id` 或唯一 `role`，角色缺失或存在多个匹配时失败。两个角色 schema 都出现在[生成的工具目录](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-agent-team)中。
 
 #### Token 影响
 
-`team_list_role_sessions` 为每个角色会话增加固定 schema，只在调用时产生结果文本。`team_send_message` 只在存在角色关系时增加一个 schema；运行时上下文随直接成员的加入而增长。
+`team_list_role_sessions` 为每个角色会话增加固定 schema，只在调用时产生结果文本。`team_send_message` 只在存在角色关系时增加一个 schema；运行时上下文随当前直接成员增长，并在挂载、解除或归档后变化。
 
 #### KV Cache 影响
 
-角色会话在创建或关系变化时接收角色工具 schema。关系变化会改变该会话的工具列表与下一次运行时上下文快照，不影响无关会话。
+角色会话在创建或关系变化时接收角色工具 schema。关系或归档变化会改变该会话的工具列表与下一次运行时上下文快照，不影响无关会话。
 
 ## 已知限制与延期工作
 

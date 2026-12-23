@@ -101,7 +101,7 @@ describe('role-team model tools', () => {
     const before = await assembly(ctx, developer)
     expect(before.tools.map(tool => tool.name)).not.toContain('team_send_message')
     expect(before.tools.map(tool => tool.name)).toContain('team_list_role_sessions')
-    expect(renderContextSnapshot(before)).toContain('No router is attached to this session yet')
+    expect(renderContextSnapshot(before)).toContain('No main agent is attached')
 
     await ctx.agentTeamRoles.assignSubordinate(router.id, developer.id)
 
@@ -186,6 +186,84 @@ describe('role-team model tools', () => {
     })
   })
 
+  it('targets the remaining member of a role after removal and fails when the role is absent', async () => {
+    const ctx = await setup()
+    const router = await createAgent(ctx, 'role-target-router', 'agent-team-router')
+    const developerA = await createAgent(ctx, 'role-target-developer-a', 'agent-team-developer')
+    const developerB = await createAgent(ctx, 'role-target-developer-b', 'agent-team-developer')
+    const tester = await createAgent(ctx, 'role-target-tester', 'agent-team-tester')
+    await ctx.agentTeamRoles.assignSubordinate(router.id, developerA.id)
+    await ctx.agentTeamRoles.assignSubordinate(router.id, developerB.id)
+    await ctx.agentTeamRoles.assignSubordinate(router.id, tester.id)
+    const call = (args: Record<string, unknown>) => executeToolFixture(ctx, {
+      callId: brandString<ToolCallId>(`role-target-${String(args.role)}`),
+      name: 'team_send_message',
+      arguments: args,
+      signal: new AbortController().signal,
+      agent: router,
+      toolStep: ToolStep.capture(ctx.tools, router),
+    })
+
+    const ambiguous = await call({ role: 'developer', message: 'Implement the change.' })
+    expect(ambiguous.isError && ambiguous.error.info?.code).toBe('TEAM_ROLE_AMBIGUOUS')
+
+    await ctx.agentTeamRoles.unassignSubordinate(developerB.id)
+    const delivered = await call({ role: 'developer', message: 'Implement the change.' })
+    expect(delivered.isError).toBe(false)
+    await vi.waitFor(() => {
+      const deliveredToRemaining = developerA.session.snapshotEvents().some(event =>
+        event.type === 'user/message'
+        && event.data.source.kind === 'agent-message'
+        && event.data.source.senderSessionId === router.id)
+      expect(deliveredToRemaining).toBe(true)
+    })
+
+    await ctx.agentTeamRoles.unassignSubordinate(tester.id)
+    const missing = await call({ role: 'tester', message: 'Run integration tests.' })
+    expect(missing.isError && missing.error.info?.code).toBe('TEAM_ROLE_UNAVAILABLE')
+    const context = renderContextSnapshot(await assembly(ctx, router))
+    expect(context).toContain('role: developer')
+    expect(context).not.toContain('role: tester')
+  })
+
+  it('updates router context and missing-role errors when a subordinate is archived', async () => {
+    const ctx = await setup()
+    const archived = new Set<SessionId>()
+    ctx.provide('workspaceRegistry', {
+      get archivedSessionIds() { return [...archived] },
+    } as never)
+    const router = await createAgent(ctx, 'archived-target-router', 'agent-team-router')
+    const developer = await createAgent(ctx, 'archived-target-developer', 'agent-team-developer')
+    const tester = await createAgent(ctx, 'archived-target-tester', 'agent-team-tester')
+    await ctx.agentTeamRoles.assignSubordinate(router.id, developer.id)
+    await ctx.agentTeamRoles.assignSubordinate(router.id, tester.id)
+
+    archived.add(developer.id)
+    const context = renderContextSnapshot(await assembly(ctx, router))
+    expect(context).toContain('Current attached subagents')
+    expect(context).toContain('role: tester')
+    expect(context).not.toContain(developer.id)
+
+    const missing = await executeToolFixture(ctx, {
+      callId: brandString<ToolCallId>('archived-role-missing'),
+      name: 'team_send_message',
+      arguments: { role: 'developer', message: 'Implement the change.' },
+      signal: new AbortController().signal,
+      agent: router,
+      toolStep: ToolStep.capture(ctx.tools, router),
+    })
+    expect(missing.isError && missing.error.info?.code).toBe('TEAM_ROLE_UNAVAILABLE')
+    const delivered = await executeToolFixture(ctx, {
+      callId: brandString<ToolCallId>('archived-role-reassign'),
+      name: 'team_send_message',
+      arguments: { role: 'tester', message: 'Run integration tests.' },
+      signal: new AbortController().signal,
+      agent: router,
+      toolStep: ToolStep.capture(ctx.tools, router),
+    })
+    expect(delivered.isError).toBe(false)
+  })
+
   it('handles missing agents, missing role services, and optional capability text', async () => {
     const bare = new Context()
     contexts.push(bare)
@@ -229,14 +307,14 @@ describe('role-team model tools', () => {
     expect(isRoleTeamSession(bare, developer)).toBe(true)
 
     const routerNone = renderContextSnapshot(await bare.systemPrompt.assemble({ agent: unassignedRouter }))
-    expect(routerNone).toContain('No subordinate sessions are attached yet')
+    expect(routerNone).toContain('No subagents are currently attached')
     const routerWithChild = renderContextSnapshot(await bare.systemPrompt.assemble({ agent: fakeAgent('empty-cap-router') }))
-    expect(routerWithChild).toContain('Attached subordinate sessions:')
+    expect(routerWithChild).toContain('Current attached subagents')
     expect(routerWithChild).not.toContain('capabilities:')
     const developerNoLeader = renderContextSnapshot(await bare.systemPrompt.assemble({ agent: developer }))
-    expect(developerNoLeader).toContain('No router is attached to this session yet')
+    expect(developerNoLeader).toContain('No main agent is attached')
     const developerNoCap = renderContextSnapshot(await bare.systemPrompt.assemble({ agent: fakeAgent('no-cap-developer') }))
-    expect(developerNoCap).toContain('Your router leader: "Router"')
+    expect(developerNoCap).toContain('Your main agent: "Router"')
     expect(developerNoCap).not.toContain('capabilities:')
     expect(renderContextSnapshot(await bare.systemPrompt.assemble({ agent: fakeAgent('plain') }))).toBe('')
   })
@@ -263,6 +341,10 @@ describe('role-team model tools', () => {
       .rejects.toThrow('message must contain non-whitespace text')
     await expect(send.execute({ message: 'hello', session_id: '   ' }, { agent: caller, signal } as never))
       .rejects.toThrow('session_id must be nonblank when supplied')
+    await expect(send.execute({ message: 'hello', session_id: 'listed-a', role: 'developer' }, { agent: caller, signal } as never))
+      .rejects.toThrow('pass session_id or role, not both')
+    await expect(send.execute({ message: 'hello', role: '   ' }, { agent: caller, signal } as never))
+      .rejects.toThrow('role must be nonblank when supplied')
     await expect(send.execute({ message: 'hello' }, { agent: caller, signal } as never))
       .rejects.toThrow('team_send_message requires Agent Team role storage')
 

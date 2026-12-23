@@ -54,7 +54,7 @@ dsh --profile web --no-open --port 8080
 
 `minimal` agent preset 使用持久 Shell、`read_image` 工具和固定 persona，支持自动历史压缩以及会话空闲时的 `/compact` 命令。它复用 Host token meter，并拥有隔离的压缩后端。[压缩配置与保留策略](../../compaction/compaction-basic/README.zh.md#use-this-package) 沿用现有后端。图片读取复用 Host 文件系统和附件存储，要求模型支持图片输入；不加载文本读取、写入和编辑工具。
 
-`agent-team-router`、`agent-team-developer` 与 `agent-team-tester` 三个预设组成手动关联的角色群。router 读取文件、拆分工作、向已挂载会话分发任务并整合回复；developer 编写代码与单元测试，并在测试通过后管理 Git；tester 负责部署、CI/CD 与集成测试。会话右键菜单将非 router 的角色会话挂载到 router，Team 角色工具让普通角色会话互相发现，并向其 router 或直接下属发送消息。
+随发行版交付的 `AT-router`（`agent-team-router`）、`AT-developer`（`agent-team-developer`）与 `AT-tester`（`agent-team-tester`）三个预设组成手动关联的角色群。新建空白 AT 会话会打开右侧栏选择器：router 选择未关联的 AT 子 Agent，子 Agent 选择一个 AT router，确认后先建立关联，再发送首条用户消息完成创建。router 读取文件、拆分工作、向已挂载会话分发任务并整合回复；developer 编写代码与单元测试，并在测试通过后提交 Git；tester 负责部署、CI/CD 与集成测试。会话右键菜单管理已有关系，Team 角色工具让普通角色会话互相发现，并向其 router 或直接下属发送消息。
 
 `--host` 与 `--port` 配置监听器；`--tls-cert` 与 `--tls-key` 让它直接提供 HTTPS；`--public-url` 指定 GUI 在剥离前缀的代理之后对外公告的公开 HTTP(S) 根，`--trusted-host` 则添加更多被接受的 authority。这些都在[监听、信任与公开部署](#public-deployments)中说明，而这些 flag 设置的 `tls` 字段记录在[载体的配置](../../../docs/subsystems/web-server.zh.md#config)中：
 
@@ -183,7 +183,7 @@ preset 提供一条目录项。没有其他 skill 的会话还会收到目录的
 
 #### 模型看到什么
 
-`agent-team-router` 预设使用 router 角色设定，并提供只读文件与搜索工具。`agent-team-developer` 和 `agent-team-tester` 预设使用各自的角色设定，并提供代码、Shell、工作区搜索、后台任务、压缩与 Web 工具。每个普通 `agent-team-*` 会话收到的运行时上下文都说明其角色；已挂载会话还会收到其直接 router 或下属关系。直接关系会额外提供 `team_send_message`，而每个角色会话都可以通过 `team_list_role_sessions` 列出角色群。
+`AT-router` 预设使用主 Agent 角色设定，并提供只读文件与搜索工具。`AT-developer` 和 `AT-tester` 预设使用子 Agent 角色设定，并提供代码、Shell、工作区搜索、后台任务、压缩与 Web 工具。每个普通 AT 角色会话收到的运行时上下文都说明其角色与当前直接关系；router 只看到当前已挂载的子 Agent，缺少所需角色时必须报错而不是自行代做，子 Agent 则显示其 router。直接关系会额外提供 `team_send_message`：router 通过 `session_id` 或唯一的 `role` 指定一个直接下属，角色缺失或存在多个匹配时失败。归档会话会将其从当前团队上下文中移除。每个角色会话都可以通过 `team_list_role_sessions` 列出角色群。
 
 #### Token 影响
 
@@ -191,7 +191,7 @@ router 预设不包含 Shell 工具，developer 与 tester 预设不包含 subag
 
 #### KV Cache 影响
 
-每个角色预设都有一个稳定的 persona 与工具前缀。挂载或解除某个会话会改变相关 router 与下属会话的运行时上下文快照及 `team_send_message` 可见性，不影响无关会话。
+每个角色预设都有一个稳定的 persona 与工具前缀。挂载、解除或归档某个会话会改变相关 router 与下属会话的运行时上下文快照及 `team_send_message` 可见性，不影响无关会话。
 
 ### 创造模式角色设定
 

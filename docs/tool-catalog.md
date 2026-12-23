@@ -2708,7 +2708,7 @@ Source: [`packages/team/tool-agent-team/src/role-tools.ts`](../packages/team/too
 
 ### `team_send_message`
 
-Send a message to a session in your Agent Team role group. A router must pass session_id naming one of its direct subordinate sessions. A subordinate role session may omit session_id to message its router, or pass its router session id. A working recipient receives the message at its next step; an idle recipient starts a new turn. Acceptance confirms inbox delivery, not a reply. A subordinate's final answer is reported to its router automatically when its turn completes.
+Send a message to a session in your Agent Team role group. A router must pass session_id naming one direct subordinate, or role when exactly one direct subordinate has that role. A subordinate role session may omit both to message its router, or pass its router session id. A working recipient receives the message at its next step; an idle recipient starts a new turn. Acceptance confirms inbox delivery, not a reply. A missing role fails; it never falls back to another role. A subordinate's final answer is reported to its router automatically when its turn completes.
 
 ```json
 {
@@ -2716,7 +2716,11 @@ Send a message to a session in your Agent Team role group. A router must pass se
   "properties": {
     "session_id": {
       "type": "string",
-      "description": "Target session id from your team context. Required for a router; subordinate role sessions may omit it to message their router."
+      "description": "Target session id from your team context. A router supplies session_id or role; a subordinate may omit both to message its router."
+    },
+    "role": {
+      "type": "string",
+      "description": "For a router, the target role when exactly one direct subordinate has it. Fails when the role is absent or ambiguous."
     },
     "message": {
       "type": "string",

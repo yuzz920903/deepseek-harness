@@ -2,7 +2,7 @@
 
 [English](agent-team.md) | 中文
 
-共享任务板、`router` 领导的角色群、模型工具和 host 适配器共享的类型。[包 README](../../packages/team/agent-team/README.zh.md)负责协调语义；本页记录 [`packages/team/agent-team/src/types.ts`](../../packages/team/agent-team/src/types.ts) 中的持久化和客户端可见形式。
+共享任务板、`router` 领导的角色群、模型工具和 host 适配器共享的类型。[包 README](../../packages/team/agent-team/README.zh.md)负责协调语义；本页记录 [`types.ts`](../../packages/team/agent-team/src/types.ts) 中的持久化和客户端可见形式，以及 [`role.ts`](../../packages/team/agent-team/src/role.ts) 中的 AT 角色分类。
 
 ## 身份与历史名册
 
@@ -75,14 +75,14 @@ interface TeamTaskSnapshot {
 
 ## `router` 领导的角色群
 
-角色 Session 使用普通的 `agent-team-<role>` 预设。`router` 拥有一层下属 Session：每个 Session 最多有一个 `router`，`router` 自身不能作为下属挂载。关联关系以及创建关联时捕获的名称与能力描述保存在独立的 `agent_team_roles` 存储域中，因此不会改动任何 Session 日志。服务通过 `roleTeamOf()` 暴露当前关系，通过 `listRoleSessions()` 列出所有普通角色 Session，并且只在 `router` 与其直接下属之间发送消息。
+AT 角色会话使用随发行版交付的显示名称 `AT-router`、`AT-developer` 与 `AT-tester`；内部预设 id 仍为 `agent-team-router`、`agent-team-developer` 与 `agent-team-tester`，同时也会识别 `AT-*` 形式的 id。`AT-router` 是主 Agent，拥有一层下属 Session：每个下属最多有一个 router，router 自身不能作为下属挂载或再嵌套。关联关系以及创建关联时捕获的名称与能力描述保存在独立的 `agent_team_roles` 存储域中，因此不会改动任何 Session 日志。服务通过 `roleTeamOf()` 暴露当前未归档关系，通过 `listRoleSessions()` 列出未归档的普通角色 Session，并且只在 router 与其直接下属之间发送消息。归档会话会移除其保存的关联；取消归档不会恢复关联。
 
 ```ts type-equiv
 /** One model-facing member of a router-led Agent Team role group. */
 interface RoleTeamMember {
   /** Session identity used to address the member. */
   readonly sessionId: SessionId
-  /** Role suffix from the `agent-team-` preset identifier. */
+  /** Role suffix from an Agent Team role preset identifier. */
   readonly role: string
   /** Session title when available, or the Session id. */
   readonly label: string
@@ -135,7 +135,7 @@ interface RoleTeamAssignmentView {
 }
 ```
 
-角色 Session 通过运行时上下文接收自身关系；每个普通角色 Session 都可以通过只读的 `team_list_role_sessions` 工具发现其他角色会话，下属轮次完成时的最终答复会以 `agent-message` 投递给其 router。
+角色 Session 通过运行时上下文接收当前关系；router 只看到已挂载的下属，缺少所需角色时必须报告错误而不是自行代做。每个普通角色会话都可以通过只读的 `team_list_role_sessions` 工具发现其他未归档角色会话，router 可以通过 `session_id` 或唯一的 `role` 指定直接下属，下属轮次完成时的最终答复会以 `agent-message` 投递给其 router。
 
 <a id="web-projection"></a>
 
@@ -204,7 +204,8 @@ roleTeamOf(agent: Agent): RoleTeamContext | undefined
 
 /**
  * Return every router-to-subordinate association for the owner UI.
- * @returns detached association views ordered by attachment time and subordinate id.
+ * Associations involving an archived Session are omitted.
+ * @returns detached active association views ordered by attachment time and subordinate id.
  */
 @Remote listAssignments(): Promise<RoleTeamAssignmentView[]>
 
@@ -212,6 +213,7 @@ roleTeamOf(agent: Agent): RoleTeamContext | undefined
  * List other ordinary `agent-team-*` Sessions visible to one role Session.
  * Live Sessions use their current preset. Cold Sessions are observed from
  * persistence and included when their projected preset belongs to the role group.
+ * Archived Sessions and associations to archived Sessions are omitted.
  * @param caller - exact live Agent Team role Session requesting the directory.
  * @param signal - cancellation for corpus and cold-Session observations.
  * @returns detached role Sessions other than the caller in deterministic order.
@@ -222,7 +224,7 @@ async listRoleSessions(caller: Agent, signal?: AbortSignal): Promise<RoleTeamDir
 /**
  * Assign one subordinate role Session to a router, replacing its previous router.
  * Only a Session using an `agent-team-router` preset may lead, and only a
- * non-router `agent-team-*` Session may be attached.
+ * non-router `agent-team-*` Session may be attached. Archived Sessions cannot join.
  * @param leaderSessionId - Session using the Agent Team router preset.
  * @param childSessionId - subordinate Session using another Agent Team role preset.
  * @param signal - cancellation checked before resolution and before the durable write.
