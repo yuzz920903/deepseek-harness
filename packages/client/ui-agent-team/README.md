@@ -1,5 +1,5 @@
 ---
-description: "Inspect the shared task board in the Web Session panel's Shared tasks section."
+description: "Inspect shared tasks and manage router-led role Sessions in the Web UI."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package adds the Shared tasks section to the Session panel, between Subagents and Background jobs. Host projection frames keep task state current without a refresh control. Ordinary subagent navigation owns the member list and teammate conversations. The Web bundle loads this package; it adds no model-facing input.
+This package adds the Shared tasks section to the Session panel, between Subagents and Background jobs, and provides Session-context-menu controls for assigning ordinary role Sessions to routers. Host projection frames keep task state current without a refresh control. Ordinary subagent navigation owns the member list and teammate conversations. The Web bundle loads this package; it adds no model-facing input.
 
 ## Table of Contents
 
@@ -39,6 +39,10 @@ Pending tasks (both ready and blocked) use `waiting`, in-progress tasks use `run
 
 The panel draws the section title and grey total count badge from this package's `sessionPanelActivities` registration, ordering active tasks ahead of completed tasks in one flat list (expanding all rows while total items across all activity sections are 10 or fewer, and otherwise selectively auto-collapsing lowest-weight sections down to 10 visible items). Compact read-only rows show the subject, status icon, and expand chevron on one 28px line, with 13px primary titles; expanded details (rendered through `conversation.session.panel.activity.item.content`, key `shared-tasks`) use 12px text and start at the title's edge. Resting the pointer on a collapsed row for 500ms opens a hover card with the full subject, status, description, and owner. Task rows follow the panel's columns: the status glyph's center 14px from the row start, titles at 30px, and the chevron's center 14px from the row end. All task details start closed; opening one closes the previous task. Details show only the full description when present, followed by a single-line owner label and owner name in the same color with a 4px gap. Long owner names are ellipsized and reveal their full text in a tooltip only when clipped. Owner tooltips appear after 500ms of hover. Owners display the task's saved `ownerName`, such as `lead` or `reviewer/checker`, independently of loaded subagent catalogs. A task without `ownerName` displays its `ownerId`; a task without either field displays the localized unowned label. The Session panel scrolls the board; task lists and details have no nested scrolling. Agents mutate tasks through tools; the panel provides no mutation controls. A projection failure is reported as an `attention` activity item so it remains immediately visible at the top of the section even when no tasks exist.
 
+### Assign role Sessions
+
+Ordinary `agent-team-*` Sessions use the Session context menu for role-team management. Right-clicking a non-router role Session opens **Assign to router…**, which lists router Sessions from the current Session list with their attached counts, saves `assignSubordinate(routerId, childId)`, and offers **Remove from router** for an existing association. Right-clicking a router opens **Manage role team…**, which lists its attached Sessions and removes one at a time without closing the dialog. Both dialogs keep failures visible for retry and disable mutations while saving. The controls appear only when the current peer can call `agentTeamRoles/listAssignments`; the Host still enforces that only routers lead and routers cannot become subordinates. The dialogs select existing Sessions; they do not create Sessions, change presets, or nest routers.
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -47,7 +51,7 @@ The panel draws the section title and grey total count badge from this package's
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The Client export registers its locale dictionaries, its `sessionPanelActivities` activity (`id: 'shared-tasks'`, `order: 250`, `showOnIsland: false`), its keyed `conversation.session.panel.activity.item.content` slot, and its model-menu slots through Cordis effects; it mounts no Remote namespace. The [model menu](../ui-model-selection/README.md#use-this-package) owns pane navigation and focus return; Team contributes its trigger icon through `conversation.input.model.teamIcon`, the root summary through `conversation.input.model.options`, and settings through `conversation.input.model.pane` with key `agent-team`. Disposing the plugin fiber removes its registrations.
+The Client export registers its locale dictionaries, its `sessionPanelActivities` activity (`id: 'shared-tasks'`, `order: 250`, `showOnIsland: false`), its keyed `conversation.session.panel.activity.item.content` slot, its model-menu slots, and, while `remoteAccess` allows `agentTeamRoles/listAssignments`, a Session context-menu contribution plus a `shell.overlay` dialog. It mounts no Remote namespace. The [model menu](../ui-model-selection/README.md#use-this-package) owns pane navigation and focus return; Team contributes its trigger icon through `conversation.input.model.teamIcon`, the root summary through `conversation.input.model.options`, and settings through `conversation.input.model.pane` with key `agent-team`. Disposing the plugin fiber removes its registrations.
 
 The Session panel owns showing, grouping, folding, scrolling, and dismissing the `shared-tasks` activity section. The activity reads the current Session's `agentTeam` projection from `ctx.sessions`, projecting nondeleted tasks and any projection failure into `SessionPanelActivityItem` rows while enabled; `TeamTaskContent` reads the same projection through `useProjection('agentTeam')`. Task IDs, dependencies, readiness, write scopes, and write scope warnings remain in task data but are not displayed as detail fields.
 
@@ -55,7 +59,8 @@ The [Chat visibility policy](../ui-chat/src/client/contract/chat-visibility.ts) 
 
 | File | Role |
 |---|---|
-| [`src/client/mount.ts`](src/client/mount.ts) | Locale, Session panel section, and model-menu registrations |
+| [`src/client/mount.ts`](src/client/mount.ts) | Locale, Session panel section, model-menu, and role-team menu registrations |
+| [`src/client/RoleTeamDialog.tsx`](src/client/RoleTeamDialog.tsx) | Router assignment and role-team management dialogs |
 | [`src/client/TeamBoard.tsx`](src/client/TeamBoard.tsx) | Projection-derived task section |
 | [`src/client/locales.ts`](src/client/locales.ts) | Panel and command copy in eight languages |
 | [`src/index.ts`](src/index.ts) | Inert Host entry |
@@ -88,6 +93,7 @@ No direct effect; the Team tools and ordinary conversation submission own any la
 
 - **No mailbox timeline** — the panel displays tasks, not messages.
 - **No lifecycle or workspace controls** — the panel cannot spawn, rename, delete, or interrupt teammates, and write scopes remain advisory metadata.
+- **Role dialogs select existing Sessions** — assigning or removing a router never creates a Session, changes a preset, or nests one router under another.
 
 <a id="dev-note"></a>
 ### Dev Note

@@ -352,6 +352,53 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'agentTeamRoles',
+    summary: 'Own durable router-to-subordinate associations for Agent Team role Sessions.',
+    description: 'Own durable router-to-subordinate associations for Agent Team role Sessions. The service also lists ordinary role Sessions, carries messages between a router and its direct subordinates, and reports a subordinate\'s final answer back to its router.',
+    methods: [
+      {
+        signature: 'roleTeamOf(agent: Agent): RoleTeamContext | undefined',
+        description: 'Read the role relationships visible to one live role Session.',
+        parameters: [{ name: 'agent', description: 'Session whose role, assigned router, and direct subordinates are requested.' }],
+        returns: 'the current role team context, or undefined for a Session outside the role group.',
+      },
+      {
+        signature: '@Remote listAssignments(): Promise<RoleTeamAssignmentView[]>',
+        description: 'Return every router-to-subordinate association for the owner UI.',
+        parameters: [],
+        returns: 'detached association views ordered by attachment time and subordinate id.',
+      },
+      {
+        signature: 'async listRoleSessions(caller: Agent, signal?: AbortSignal): Promise<RoleTeamDirectoryMember[]>',
+        description: 'List other ordinary `agent-team-*` Sessions visible to one role Session. Live Sessions use their current preset. Cold Sessions are observed from persistence and included when their projected preset belongs to the role group.',
+        parameters: [{ name: 'caller', description: 'exact live Agent Team role Session requesting the directory.' }, { name: 'signal', description: 'cancellation for corpus and cold-Session observations.' }],
+        returns: 'detached role Sessions other than the caller in deterministic order.',
+        throws: ['{TeamError} when the caller is not an exact live Agent Team role Session.'],
+      },
+      {
+        signature: '@Remote async assignSubordinate( leaderSessionId: SessionId, childSessionId: SessionId, signal?: AbortSignal, ): Promise<RoleTeamAssignmentView>',
+        description: 'Assign one subordinate role Session to a router, replacing its previous router. Only a Session using an `agent-team-router` preset may lead, and only a non-router `agent-team-*` Session may be attached.',
+        parameters: [{ name: 'leaderSessionId', description: 'Session using the Agent Team router preset.' }, { name: 'childSessionId', description: 'subordinate Session using another Agent Team role preset.' }, { name: 'signal', description: 'cancellation checked before resolution and before the durable write.' }],
+        returns: 'the committed association.',
+        throws: ['{TeamError} when either Session is missing or ineligible, or when the write fails.'],
+      },
+      {
+        signature: '@Remote async unassignSubordinate(childSessionId: SessionId, signal?: AbortSignal): Promise<void>',
+        description: 'Remove one subordinate Session from its router.',
+        parameters: [{ name: 'childSessionId', description: 'subordinate Session to detach.' }, { name: 'signal', description: 'cancellation checked before the durable delete.' }],
+        returns: 'fulfillment after removal; an unassigned Session is a no-op.',
+        throws: ['{TeamError} when role storage is unavailable or the durable delete fails.'],
+      },
+      {
+        signature: 'async sendMessage( caller: Agent, target: SessionId | undefined, content: readonly ContentBlock[], options: { readonly signal: AbortSignal }, ): Promise<MessageId>',
+        description: 'Send one model-authored message to a router or direct subordinate. A router must name one direct subordinate; a subordinate may omit the target to address its router. The operation resolves a cold target before inbox admission; accepted messages are not retracted.',
+        parameters: [{ name: 'caller', description: 'exact live role Session originating the message.' }, { name: 'target', description: 'direct subordinate Session for a router, or the router for a subordinate.' }, { name: 'content', description: 'model-authored content blocks; at least one text block must be non-blank.' }, { name: 'options', description: 'caller cancellation before inbox acceptance.' }],
+        returns: 'the accepted message identity.',
+        throws: ['{TeamError} when the caller, relation, or target is unavailable or unauthorized.'],
+      },
+    ],
+  },
+  {
     key: 'agentTeams',
     summary: 'Agent Teams service backed by the exact live Lead Session log.',
     description: 'Agent Teams service backed by the exact live Lead Session log.',
@@ -6617,6 +6664,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'sessionId', description: 'the session whose composition changed.' }, { name: 'agentPreset', description: 'the preset recorded by the committed selection.' }],
   },
   {
+    name: 'agent-team/roles-changed',
+    mode: 'emit',
+    signature: '\'agent-team/roles-changed\'(childId: SessionId, leaderId: SessionId | undefined): void',
+    summary: 'A router-to-subordinate role association changed.',
+    description: 'A router-to-subordinate role association changed.',
+    parameters: [{ name: 'childId', description: 'subordinate Session whose router changed.' }, { name: 'leaderId', description: 'current router Session, or undefined after detachment.' }],
+  },
+  {
     name: 'agent/assistant-stream',
     mode: 'emit',
     signature: '\'agent/assistant-stream\'(this: Scoped<Agent>, payload: { agent: Agent; frame: AssistantStreamFrame }): void',
@@ -11771,6 +11826,22 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ReviewVerdict',
     declaration: 'export type ReviewVerdict = \'approved\' | \'changes-requested\' | \'commented\' | \'dismissed\';',
+  },
+  {
+    name: 'RoleTeamAssignmentView',
+    declaration: 'export interface RoleTeamAssignmentView {\n    readonly leaderId: SessionId;\n    readonly childId: SessionId;\n    readonly leaderRole: string;\n    readonly leaderLabel: string;\n    readonly leaderCapabilities?: string;\n    readonly childRole: string;\n    readonly childLabel: string;\n    readonly childCapabilities?: string;\n    readonly attachedAt: number;\n}',
+  },
+  {
+    name: 'RoleTeamContext',
+    declaration: 'export interface RoleTeamContext {\n    readonly role: string;\n    readonly leader?: RoleTeamMember;\n    readonly subordinates: readonly RoleTeamMember[];\n}',
+  },
+  {
+    name: 'RoleTeamDirectoryMember',
+    declaration: 'export interface RoleTeamDirectoryMember extends RoleTeamMember {\n    readonly leaderId?: SessionId;\n}',
+  },
+  {
+    name: 'RoleTeamMember',
+    declaration: 'export interface RoleTeamMember {\n    readonly sessionId: SessionId;\n    readonly role: string;\n    readonly label: string;\n    readonly capabilities?: string;\n}',
   },
   {
     name: 'RpcId',

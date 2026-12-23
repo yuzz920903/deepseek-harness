@@ -8,6 +8,9 @@ export type BuiltInPresetCopyKey =
   | 'presetPtcName' | 'presetPtcDescription'
   | 'presetMinimalName' | 'presetMinimalDescription'
   | 'presetCordisName' | 'presetCordisDescription'
+  | 'presetAgentTeamRouterName' | 'presetAgentTeamRouterDescription'
+  | 'presetAgentTeamDeveloperName' | 'presetAgentTeamDeveloperDescription'
+  | 'presetAgentTeamTesterName' | 'presetAgentTeamTesterDescription'
 
 /** Preset roster fields needed to resolve display copy. */
 export interface PresetDisplaySource {

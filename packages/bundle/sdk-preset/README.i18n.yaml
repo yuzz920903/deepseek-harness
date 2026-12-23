@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/bundle/sdk-preset/README.md
 /:
-  en: 4009a4504cc3c5af
-  zh: 3f87df2685b5f1bb
+  en: 7030ed506b27b20d
+  zh: 4926d91930ed7311
 /deepseek-ai-dsh-sdk-preset:
   en: 6504f62d7a47511e
   zh: 3683b818b35e0dc1
 /deepseek-ai-dsh-sdk-preset/summary:
-  en: 458a4f1c6445049f
-  zh: 957812e15d068210
+  en: 2d741c2d108cfa79
+  zh: e966b83209030bb3
 /deepseek-ai-dsh-sdk-preset/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -36,8 +36,8 @@
   en: 8e35523d8488e8d3
   zh: 0229c1dcbf4fe1b0
 /deepseek-ai-dsh-sdk-preset/model-experience/preset-composed-sdk-agent/token-effect:
-  en: 3fb3645f296de2fe
-  zh: d75f50c67f91548f
+  en: 4a2b7279627425cf
+  zh: 024d8c6431e58cca
 /deepseek-ai-dsh-sdk-preset/model-experience/preset-composed-sdk-agent/kv-cache-effect:
   en: f88b412c3ab5755d
   zh: 83847f40dc99fa79

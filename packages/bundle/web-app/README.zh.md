@@ -31,7 +31,7 @@ kind: "package-bundle"
 
 启动 GUI、打开浏览器，然后开始与 agent（智能体）对话。flag 用于微调本次调用。
 
-[Agent Teams UI](../../client/ui-agent-team/README.zh.md) 随本 bundle 加载。在模型与推理等级菜单中按 Session 开启；通过 Subagent 控件打开成员树，下方显示共享任务。
+[Agent Teams UI](../../client/ui-agent-team/README.zh.md) 随本 bundle 加载。在模型与推理等级菜单中按 Session 开启；通过 Subagent 控件打开成员树，下方显示共享任务；会话右键菜单可将普通角色会话挂载到 router。
 
 ### 启动 Web GUI
 
@@ -53,6 +53,8 @@ dsh --profile web --no-open --port 8080
 `chat` 预设通过[原生工具注册表](../../core/tool-registry-native/README.zh.md#use-this-package)将模型可调用的工具限制为 `web_search` 和 `web_fetch`。每个工具仍取决于 [Web 提供方是否可用](../../web/tool-web/README.zh.md)。聊天模式省略[工作目录这一行](../../context/working-directory-context/README.zh.md#use-this-package)，保留日期、星期、平台和语言提醒。
 
 `minimal` agent preset 使用持久 Shell、`read_image` 工具和固定 persona，支持自动历史压缩以及会话空闲时的 `/compact` 命令。它复用 Host token meter，并拥有隔离的压缩后端。[压缩配置与保留策略](../../compaction/compaction-basic/README.zh.md#use-this-package) 沿用现有后端。图片读取复用 Host 文件系统和附件存储，要求模型支持图片输入；不加载文本读取、写入和编辑工具。
+
+`agent-team-router`、`agent-team-developer` 与 `agent-team-tester` 三个预设组成手动关联的角色群。router 读取文件、拆分工作、向已挂载会话分发任务并整合回复；developer 编写代码与单元测试，并在测试通过后管理 Git；tester 负责部署、CI/CD 与集成测试。会话右键菜单将非 router 的角色会话挂载到 router，Team 角色工具让普通角色会话互相发现，并向其 router 或直接下属发送消息。
 
 `--host` 与 `--port` 配置监听器；`--tls-cert` 与 `--tls-key` 让它直接提供 HTTPS；`--public-url` 指定 GUI 在剥离前缀的代理之后对外公告的公开 HTTP(S) 根，`--trusted-host` 则添加更多被接受的 authority。这些都在[监听、信任与公开部署](#public-deployments)中说明，而这些 flag 设置的 `tls` 字段记录在[载体的配置](../../../docs/subsystems/web-server.zh.md#config)中：
 
@@ -114,7 +116,7 @@ dsh --profile web --no-open --host "$(hostname -i | awk '{print $1}')" --public-
 <details>
 <summary>实现细节——点击展开</summary>
 
-此 bundle 由一层五个文件的补丁和一个运行时胶水插件组成：`cordis.patch.yml` 承载宿主行和 preset 注册表，每个 `presets/<id>.patch.yml` 插入一条随发行版交付的 preset 声明，按 `dsh.bundle.patch` 列出的顺序应用。存储栈与投影缓存来自 `dsh-base`；Web 叠加层的工作区和消息反馈条目消费共享的 `storageDomain` 服务。补丁重述 base 有意省略的界面专用值，插入 Web 专用宿主条目和浏览器插件列表，再将 Agent 层移到预设后面。胶水插件负责 dist 服务、公告应用 URL、明文 HTTP 暴露警告和 bash 变量。WebApp 负责启动 URL 发布与浏览器交接；[Token 认证插件](../../host/authentication-token/README.zh.md)贡献带签名的入口 URL。`office-kit` 条目为宿主消费者挂载一个延迟创建引擎的 [Office 转换提供方](../../document/office-kit/README.zh.md)，使用此 bundle 的 Desktop 组合也共享该提供方，转换后的文件保存在 `$DSH_HOME/office-kit/outputs`。`standard` 和 `ptc` 预设在所有 profile 中挂载 [Office 工具](../../document/tool-document/README.zh.md)，无论是否安装 Kit，并在加载 Office 技能后声明它们；`minimal` 预设不挂载它们。转换服务的 Remote 方法负责预览读取授权，Document Preview 负责 Office 查看器和客户端缓存。浏览器插件列表把 [Script Realm 注册表](../../client/script-realm/README.zh.md)及其 [iframe 提供方](../../client/script-realm-iframe/README.zh.md)作为普通条目包含在内。只有请求脚本隔离的包才需要它们先启动并分配 iframe。
+此 bundle 组合 `cordis.patch.yml`、`cua.patch.yml`，以及每个随发行版交付的 preset 对应的 `presets/<id>.patch.yml`，再加一个运行时胶水插件；`cordis.patch.yml` 承载宿主行和 preset 注册表，每个 preset 文件按 `dsh.bundle.patch` 列出的顺序插入一条声明。存储栈与投影缓存来自 `dsh-base`；Web 叠加层的工作区和消息反馈条目消费共享的 `storageDomain` 服务。补丁重述 base 有意省略的界面专用值，插入 Web 专用宿主条目和浏览器插件列表，再将 Agent 层移到预设后面。胶水插件负责 dist 服务、公告应用 URL、明文 HTTP 暴露警告和 bash 变量。WebApp 负责启动 URL 发布与浏览器交接；[Token 认证插件](../../host/authentication-token/README.zh.md)贡献带签名的入口 URL。`office-kit` 条目为宿主消费者挂载一个延迟创建引擎的 [Office 转换提供方](../../document/office-kit/README.zh.md)，使用此 bundle 的 Desktop 组合也共享该提供方，转换后的文件保存在 `$DSH_HOME/office-kit/outputs`。`standard` 和 `ptc` 预设在所有 profile 中挂载 [Office 工具](../../document/tool-document/README.zh.md)，无论是否安装 Kit，并在加载 Office 技能后声明它们；`minimal` 预设不挂载它们。转换服务的 Remote 方法负责预览读取授权，Document Preview 负责 Office 查看器和客户端缓存。浏览器插件列表把 [Script Realm 注册表](../../client/script-realm/README.zh.md)及其 [iframe 提供方](../../client/script-realm-iframe/README.zh.md)作为普通条目包含在内。只有请求脚本隔离的包才需要它们先启动并分配 iframe。
 
 `skill-office` 行在所有 profile 中从包内 assets 挂载 [Office 技能](../../skill/skill-office/README.zh.md)。`DSH_PRIMARY_RUNTIME` 非空的 Desktop 还挂载内置依赖查询行，并选择 `pythonEnvironment: 'workspace-dependencies'`；其他 profile 以及没有主运行时的 Desktop 选择 `pythonEnvironment: 'user'`，并禁用依赖查询行。资源打包由 [Desktop 应用](../../../apps/desktop/README.zh.md#bundled-workspace-dependencies)负责。
 
@@ -138,7 +140,7 @@ URL 行与浏览器交接都是就绪信号：监督方一观察到该行就发�
 | [`src/public-url.ts`](src/public-url.ts) | 公告根的校验与尾斜杠归一化；供本地导入的叶子模块，不属于包 API |
 | [`src/startup.ts`](src/startup.ts) | `web-startup` 提供方：`--host`、`--port`、`--tls-cert`、`--tls-key`、`--public-url`、`--trusted-host`、`--no-open`、`--help` |
 | [`cordis.patch.yml`](cordis.patch.yml) | Web patch：重述的基础值、Web 宿主行、浏览器名录、preset 注册表 |
-| [`presets/`](presets) | 每个随发行版交付的 preset（`standard`、`chat`、`ptc`、`minimal`、`cordis`）各一条 `@deepseek-ai/dsh-agent-preset` 声明，各自一个补丁文件；修改后用 `pnpm run gen-sdk-preset-patches` 刷新 [`sdk-preset` profile](../sdk-preset/README.zh.md) 交付的拷贝 |
+| [`presets/`](presets) | 每个随发行版交付的 preset（`standard`、`chat`、`ptc`、`minimal`、`cordis`、`agent-team-router`、`agent-team-developer`、`agent-team-tester`）各一条 `@deepseek-ai/dsh-agent-preset` 声明，各自一个补丁文件；修改后用 `pnpm run gen-sdk-preset-patches` 刷新 [`sdk-preset` profile](../sdk-preset/README.zh.md) 交付的拷贝 |
 | [`tests/web-app.spec.ts`](tests/web-app.spec.ts) | dist index 锚定、公告 URL 发布与警告、bash 变量 |
 | [`tests/startup.spec.ts`](tests/startup.spec.ts) | 在真实 Loader 树上的命令行解析 |
 | [`tests/public-url.spec.ts`](tests/public-url.spec.ts) | 公告根的解析与归一化 |
@@ -176,6 +178,20 @@ preset 提供一条目录项。没有其他 skill 的会话还会收到目录的
 #### KV Cache 影响
 
 目录在第一个步骤写入日志，在条目改变前保持不变。加载 skill 会追加工具输出，不改变工具 schema。
+
+### Agent 团队预设
+
+#### 模型看到什么
+
+`agent-team-router` 预设使用 router 角色设定，并提供只读文件与搜索工具。`agent-team-developer` 和 `agent-team-tester` 预设使用各自的角色设定，并提供代码、Shell、工作区搜索、后台任务、压缩与 Web 工具。每个普通 `agent-team-*` 会话收到的运行时上下文都说明其角色；已挂载会话还会收到其直接 router 或下属关系。直接关系会额外提供 `team_send_message`，而每个角色会话都可以通过 `team_list_role_sessions` 列出角色群。
+
+#### Token 影响
+
+router 预设不包含 Shell 工具，developer 与 tester 预设不包含 subagent、plan、goal 与 document 工具。角色上下文与角色工具随直接成员关系和按需目录结果增长。
+
+#### KV Cache 影响
+
+每个角色预设都有一个稳定的 persona 与工具前缀。挂载或解除某个会话会改变相关 router 与下属会话的运行时上下文快照及 `team_send_message` 可见性，不影响无关会话。
 
 ### 创造模式角色设定
 

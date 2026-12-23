@@ -2,7 +2,7 @@
 
 [English](agent-team.md) | 中文
 
-共享任务板、模型工具和 host 适配器共享的类型。[包 README](../../packages/team/agent-team/README.zh.md)负责协调语义；本页记录 [`packages/team/agent-team/src/types.ts`](../../packages/team/agent-team/src/types.ts) 中的持久化和客户端可见形式。
+共享任务板、`router` 领导的角色群、模型工具和 host 适配器共享的类型。[包 README](../../packages/team/agent-team/README.zh.md)负责协调语义；本页记录 [`packages/team/agent-team/src/types.ts`](../../packages/team/agent-team/src/types.ts) 中的持久化和客户端可见形式。
 
 ## 身份与历史名册
 
@@ -73,6 +73,70 @@ interface TeamTaskSnapshot {
 
 `pending` 表示未开始或已释放，`in_progress` 携带负责人，`completed` 满足依赖，`deleted` 是保留的墓碑记录。视图提供 `ownerId`、就绪性和写入范围重叠提示，不改变持久快照。
 
+## `router` 领导的角色群
+
+角色 Session 使用普通的 `agent-team-<role>` 预设。`router` 拥有一层下属 Session：每个 Session 最多有一个 `router`，`router` 自身不能作为下属挂载。关联关系以及创建关联时捕获的名称与能力描述保存在独立的 `agent_team_roles` 存储域中，因此不会改动任何 Session 日志。服务通过 `roleTeamOf()` 暴露当前关系，通过 `listRoleSessions()` 列出所有普通角色 Session，并且只在 `router` 与其直接下属之间发送消息。
+
+```ts type-equiv
+/** One model-facing member of a router-led Agent Team role group. */
+interface RoleTeamMember {
+  /** Session identity used to address the member. */
+  readonly sessionId: SessionId
+  /** Role suffix from the `agent-team-` preset identifier. */
+  readonly role: string
+  /** Session title when available, or the Session id. */
+  readonly label: string
+  /** Preset description or fallback capability summary. */
+  readonly capabilities?: string
+}
+```
+
+```ts type-equiv
+/** The current role-team relationships visible to one role Session. */
+interface RoleTeamContext {
+  /** Role suffix of the calling Session. */
+  readonly role: string
+  /** Assigned router for a subordinate role Session. */
+  readonly leader?: RoleTeamMember
+  /** Direct subordinate Sessions for a router. */
+  readonly subordinates: readonly RoleTeamMember[]
+}
+```
+
+```ts type-equiv
+/** One ordinary `agent-team-*` Session visible to another role Session. */
+interface RoleTeamDirectoryMember extends RoleTeamMember {
+  /** Assigned router Session, when this member is attached as a subordinate. */
+  readonly leaderId?: SessionId
+}
+```
+
+```ts type-equiv
+/** One persisted router-to-subordinate association in the role-team domain. */
+interface RoleTeamAssignmentView {
+  /** Router Session leading the subordinate. */
+  readonly leaderId: SessionId
+  /** Subordinate role Session. */
+  readonly childId: SessionId
+  /** Router role; always `router`. */
+  readonly leaderRole: string
+  /** Router title captured when the association was created. */
+  readonly leaderLabel: string
+  /** Router preset description or fallback capability summary. */
+  readonly leaderCapabilities?: string
+  /** Subordinate role suffix. */
+  readonly childRole: string
+  /** Subordinate title captured when the association was created. */
+  readonly childLabel: string
+  /** Subordinate preset description or fallback capability summary. */
+  readonly childCapabilities?: string
+  /** Unix epoch milliseconds when this association was recorded. */
+  readonly attachedAt: number
+}
+```
+
+角色 Session 通过运行时上下文接收自身关系；每个普通角色 Session 都可以通过只读的 `team_list_role_sessions` 工具发现其他角色会话，下属轮次完成时的最终答复会以 `agent-message` 投递给其 router。
+
 <a id="web-projection"></a>
 
 ## Web 投影
@@ -123,6 +187,77 @@ interface TeamProjection {
 ## Cordis API
 
 Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+
+<a id="ctxagentteamroles--agentteamroleservice"></a>
+
+### `ctx.agentTeamRoles` — `AgentTeamRoleService`
+
+Own durable router-to-subordinate associations for Agent Team role Sessions. The service also lists ordinary role Sessions, carries messages between a router and its direct subordinates, and reports a subordinate's final answer back to its router.
+
+```ts cordis-catalog
+/**
+ * Read the role relationships visible to one live role Session.
+ * @param agent - Session whose role, assigned router, and direct subordinates are requested.
+ * @returns the current role team context, or undefined for a Session outside the role group.
+ */
+roleTeamOf(agent: Agent): RoleTeamContext | undefined
+
+/**
+ * Return every router-to-subordinate association for the owner UI.
+ * @returns detached association views ordered by attachment time and subordinate id.
+ */
+@Remote listAssignments(): Promise<RoleTeamAssignmentView[]>
+
+/**
+ * List other ordinary `agent-team-*` Sessions visible to one role Session.
+ * Live Sessions use their current preset. Cold Sessions are observed from
+ * persistence and included when their projected preset belongs to the role group.
+ * @param caller - exact live Agent Team role Session requesting the directory.
+ * @param signal - cancellation for corpus and cold-Session observations.
+ * @returns detached role Sessions other than the caller in deterministic order.
+ * @throws {TeamError} when the caller is not an exact live Agent Team role Session.
+ */
+async listRoleSessions(caller: Agent, signal?: AbortSignal): Promise<RoleTeamDirectoryMember[]>
+
+/**
+ * Assign one subordinate role Session to a router, replacing its previous router.
+ * Only a Session using an `agent-team-router` preset may lead, and only a
+ * non-router `agent-team-*` Session may be attached.
+ * @param leaderSessionId - Session using the Agent Team router preset.
+ * @param childSessionId - subordinate Session using another Agent Team role preset.
+ * @param signal - cancellation checked before resolution and before the durable write.
+ * @returns the committed association.
+ * @throws {TeamError} when either Session is missing or ineligible, or when the write fails.
+ */
+@Remote async assignSubordinate( leaderSessionId: SessionId, childSessionId: SessionId, signal?: AbortSignal, ): Promise<RoleTeamAssignmentView>
+
+/**
+ * Remove one subordinate Session from its router.
+ * @param childSessionId - subordinate Session to detach.
+ * @param signal - cancellation checked before the durable delete.
+ * @returns fulfillment after removal; an unassigned Session is a no-op.
+ * @throws {TeamError} when role storage is unavailable or the durable delete fails.
+ */
+@Remote async unassignSubordinate(childSessionId: SessionId, signal?: AbortSignal): Promise<void>
+
+/**
+ * Send one model-authored message to a router or direct subordinate.
+ * A router must name one direct subordinate; a subordinate may omit the
+ * target to address its router. The operation resolves a cold target before
+ * inbox admission; accepted messages are not retracted.
+ * @param caller - exact live role Session originating the message.
+ * @param target - direct subordinate Session for a router, or the router for a subordinate.
+ * @param content - model-authored content blocks; at least one text block must be non-blank.
+ * @param options - caller cancellation before inbox acceptance.
+ * @returns the accepted message identity.
+ * @throws {TeamError} when the caller, relation, or target is unavailable or unauthorized.
+ */
+async sendMessage( caller: Agent, target: SessionId | undefined, content: readonly ContentBlock[], options: { readonly signal: AbortSignal }, ): Promise<MessageId>
+```
+
+Types: [Agent](core.zh.md) · [ContentBlock](llm-streaming.zh.md) · [MessageId](llm-streaming.zh.md) · [SessionId](core.zh.md)
+
+Source: [`packages/team/agent-team/src/role-team.ts`](../../packages/team/agent-team/src/role-team.ts)
 
 <a id="ctxagentteams--teamservice"></a>
 
@@ -191,4 +326,28 @@ async updateTask(caller: Agent, request: UpdateTeamTaskRequest, signal?: AbortSi
 Types: [Agent](core.zh.md)
 
 Source: [`packages/team/agent-team/src/index.ts`](../../packages/team/agent-team/src/index.ts)
+
+<a id="agent-team-events"></a>
+
+### `agent-team/*` events
+
+<a id="agent-teamroles-changed--emit"></a>
+
+#### `agent-team/roles-changed` — emit
+
+A router-to-subordinate role association changed.
+
+```ts cordis-catalog
+/**
+ * A router-to-subordinate role association changed.
+ * @param childId - subordinate Session whose router changed.
+ * @param leaderId - current router Session, or undefined after detachment.
+ * @mode emit
+ */
+'agent-team/roles-changed'(childId: SessionId, leaderId: SessionId | undefined): void
+```
+
+Types: [SessionId](core.zh.md)
+
+Source: [`packages/team/agent-team/src/role-team.ts`](../../packages/team/agent-team/src/role-team.ts)
 <!-- END GENERATED cordis-surface -->

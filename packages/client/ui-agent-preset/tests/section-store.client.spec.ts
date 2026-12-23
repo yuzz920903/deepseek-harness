@@ -128,17 +128,23 @@ describe('Coding Tools default reconciliation', () => {
     return { ...f, rows: () => rows, setRows: (next: AgentPresetRow[]) => { rows = next } }
   }
 
-  it.each(['ptc', 'minimal'])('saves Standard instead of built-in %s with the accepted revision', async (id) => {
-    const f = setup(id)
-    await f.controller.reconcileCodingTools(() => true)
-    expect(f.remote.settings.update).toHaveBeenCalledExactlyOnceWith('agent-preset-registry', { selectedDefault: 'standard' }, 7)
-    expect(f.state().rows.find(row => row.isDefault)?.id).toBe('standard')
-    expect(f.state().error).toBeNull()
-    await f.controller.reconcileCodingTools(() => true)
-    expect(f.remote.settings.update).toHaveBeenCalledOnce()
-  })
+  it.each(['ptc', 'minimal', 'agent-team-router', 'agent-team-developer', 'agent-team-tester'])(
+    'saves Standard instead of built-in %s with the accepted revision',
+    async (id) => {
+      const f = setup(id)
+      await f.controller.reconcileCodingTools(() => true)
+      expect(f.remote.settings.update).toHaveBeenCalledExactlyOnceWith('agent-preset-registry', { selectedDefault: 'standard' }, 7)
+      expect(f.state().rows.find(row => row.isDefault)?.id).toBe('standard')
+      expect(f.state().error).toBeNull()
+      await f.controller.reconcileCodingTools(() => true)
+      expect(f.remote.settings.update).toHaveBeenCalledOnce()
+    },
+  )
 
-  it.each([['standard', undefined], ['cordis', undefined], ['custom', 'Custom'], ['ptc', 'My PTC'], ['minimal', 'My Minimal']] as const)(
+  it.each([
+    ['standard', undefined], ['cordis', undefined], ['custom', 'Custom'], ['ptc', 'My PTC'],
+    ['minimal', 'My Minimal'], ['agent-team-router', 'My Router'],
+  ] as const)(
     'preserves the allowed default %s (%s)', async (id, name) => {
       const f = setup(id, name)
       await f.controller.reconcileCodingTools(() => true)

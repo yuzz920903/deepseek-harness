@@ -4,6 +4,25 @@ import type { Branded } from '@deepseek-ai/dsh-brand'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm/types'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 
+/** Prefix shared by Agent Team role preset identifiers. */
+export const AGENT_TEAM_ROLE_PRESET_PREFIX = 'agent-team-'
+
+/** Role suffix reserved for the session that leads a role group. */
+export const AGENT_TEAM_ROUTER_ROLE = 'router'
+
+/**
+ * Read the role suffix from an Agent Team role preset identifier.
+ * @param presetId - session preset identifier, or null/undefined when none is recorded.
+ * @returns the non-empty role suffix, or undefined for a non-role preset.
+ */
+export function agentTeamRoleOfPreset(presetId: string | null | undefined): string | undefined {
+  if (presetId === null || presetId === undefined || !presetId.startsWith(AGENT_TEAM_ROLE_PRESET_PREFIX)) {
+    return undefined
+  }
+  const role = presetId.slice(AGENT_TEAM_ROLE_PRESET_PREFIX.length)
+  return role === '' ? undefined : role
+}
+
 /** Identifies the implicit team rooted at one top-level Session. */
 export type TeamId = Branded<'TeamId'>
 
@@ -99,6 +118,56 @@ export interface TeamProjection {
   readonly enabled: boolean
   readonly tasks: TeamTaskView[]
   readonly failure?: string
+}
+
+/** One model-facing member of a router-led Agent Team role group. */
+export interface RoleTeamMember {
+  /** Session identity used to address the member. */
+  readonly sessionId: SessionId
+  /** Role suffix from the `agent-team-` preset identifier. */
+  readonly role: string
+  /** Session title when available, or the Session id. */
+  readonly label: string
+  /** Preset description or fallback capability summary. */
+  readonly capabilities?: string
+}
+
+/** The current role-team relationships visible to one role Session. */
+export interface RoleTeamContext {
+  /** Role suffix of the calling Session. */
+  readonly role: string
+  /** Assigned router for a subordinate role Session. */
+  readonly leader?: RoleTeamMember
+  /** Direct subordinate Sessions for a router. */
+  readonly subordinates: readonly RoleTeamMember[]
+}
+
+/** One ordinary `agent-team-*` Session visible to another role Session. */
+export interface RoleTeamDirectoryMember extends RoleTeamMember {
+  /** Assigned router Session, when this member is attached as a subordinate. */
+  readonly leaderId?: SessionId
+}
+
+/** One persisted router-to-subordinate association in the role-team domain. */
+export interface RoleTeamAssignmentView {
+  /** Router Session leading the subordinate. */
+  readonly leaderId: SessionId
+  /** Subordinate role Session. */
+  readonly childId: SessionId
+  /** Router role; always `router`. */
+  readonly leaderRole: string
+  /** Router title captured when the association was created. */
+  readonly leaderLabel: string
+  /** Router preset description or fallback capability summary. */
+  readonly leaderCapabilities?: string
+  /** Subordinate role suffix. */
+  readonly childRole: string
+  /** Subordinate title captured when the association was created. */
+  readonly childLabel: string
+  /** Subordinate preset description or fallback capability summary. */
+  readonly childCapabilities?: string
+  /** Unix epoch milliseconds when this association was recorded. */
+  readonly attachedAt: number
 }
 
 declare module '@deepseek-ai/dsh-session-projection/types' {

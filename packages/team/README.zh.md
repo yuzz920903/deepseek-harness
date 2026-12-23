@@ -1,15 +1,15 @@
 ---
-description: "team 包组：子代理树的共享任务协调及其面向模型的工具。"
+description: "team 包组：子代理树的共享任务，以及由 router 领导的角色群。"
 kind: "package-group"
 ---
 
-# team/ — 共享任务协调
+# team/ — 智能体团队协调
 
 [English](README.md) | 中文
 
 ## 概要
 
-Team 包让同一子代理树中的智能体共享任务归属和依赖。服务保存每个根 Session 的 Team 选择和任务板。工具插件向模型提供任务操作和协作指引。子代理创建、发现、消息和中断仍由 subagent 包族负责。
+Team 包让同一子代理树中的智能体共享任务归属和依赖，并让 router 会话协调手动创建的角色会话。服务保存每个根 Session 的 Team 选择和任务板，以及持久化的 router 与下属角色关联。工具插件向模型提供任务操作、角色群发现与消息以及关系上下文。子代理创建、发现、消息和中断仍由 subagent 包族负责。
 
 ## 目录
 
@@ -24,13 +24,13 @@ Team 包让同一子代理树中的智能体共享任务归属和依赖。服务
 
 | 包 | 职责 | ctx 键 |
 |---|---|---|
-| [`agent-team/`](agent-team/README.zh.md) | 子代理树的共享任务板及持久化 Team 模式 | `ctx.agentTeams` |
-| [`tool-agent-team/`](tool-agent-team/README.zh.md) | Team 模式开启时提供共享任务工具 | 注册到 `ctx.tools` |
+| [`agent-team/`](agent-team/README.zh.md) | 子代理树共享任务板、Team 模式与 router 领导的角色关联 | `ctx.agentTeams`、`ctx.agentTeamRoles` |
+| [`tool-agent-team/`](tool-agent-team/README.zh.md) | 向符合条件的 Agent 提供任务工具与角色群发现和消息 | 注册到 `ctx.tools` |
 
 <a id="related-documentation"></a>
 ## 相关文档
 
-- [Agent Teams 子系统](../../docs/subsystems/agent-team.zh.md) — 任务类型、事件与服务 API。
+- [Agent Teams 子系统](../../docs/subsystems/agent-team.zh.md) — 任务与角色群类型、事件与服务 API。
 - [Subagent 包](../subagent/README.zh.md) — 委派、发现与通信。
 
 <a id="dev-note"></a>

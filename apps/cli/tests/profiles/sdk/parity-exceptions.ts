@@ -61,6 +61,9 @@ export const presetParityExceptions: Readonly<Record<string, readonly ParityExce
   ptc: graphicalContext,
   minimal: [],
   cordis: graphicalContext,
+  'agent-team-router': graphicalContext,
+  'agent-team-developer': graphicalContext,
+  'agent-team-tester': graphicalContext,
 }
 
 const browserTransport = 'Desktop serves a browser client over its Web server; the row carries that transport, the client module roster, or the client runtime. The SDK serves JSON-RPC over stdio.'

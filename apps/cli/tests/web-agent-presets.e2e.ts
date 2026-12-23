@@ -106,7 +106,7 @@ const MINIMAL_BASH_DESCRIPTION = `Run commands in a bash shell
 /**
  * Boot the shipped Web composition, minus the rows that would bind a port,
  * touch the network, or write outside the test. Everything that decides an
- * agent's capabilities is the real thing, including both shipped presets.
+ * agent's capabilities is the real thing, including the shipped presets.
  */
 async function bootWeb(
   profileHome: string,
@@ -260,8 +260,12 @@ beforeAll(async () => {
 
 describe('the shipped Web composition', () => {
   it('registers the directory and conditional Team tools in the global layer', async () => {
-    // Team tools are registered once; each Agent sees them only while its Session runs in Team mode.
-    expect(await toolNames(ctx)).toEqual(['team_task_create', 'team_task_get', 'team_task_list', 'team_task_update'])
+    // Team tools are registered once; each Agent sees task tools only while its Session runs in Team mode
+    // and role tools according to its role and relationships.
+    expect(await toolNames(ctx)).toEqual([
+      'team_list_role_sessions', 'team_send_message',
+      'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update',
+    ])
   })
 
   it('keeps the token meter and its context-meter projections on the host plane', async () => {
@@ -291,10 +295,19 @@ describe('the shipped Web composition', () => {
     }
   })
 
-  it('supplies both shipped presets, and only those, from the system root', async () => {
+  it('supplies every shipped preset, and only those, from the system root', async () => {
     const listed = await ctx.agentPresets.list()
 
-    expect(listed.map(preset => preset.id).sort()).toEqual(['chat', 'cordis', 'minimal', 'ptc', 'standard'])
+    expect(listed.map(preset => preset.id).sort()).toEqual([
+      'agent-team-developer',
+      'agent-team-router',
+      'agent-team-tester',
+      'chat',
+      'cordis',
+      'minimal',
+      'ptc',
+      'standard',
+    ])
     expect(listed.every(preset => !('path' in preset))).toBe(true)
     expect(ctx.agentPresets.defaultId).toBe('standard')
   })
@@ -617,7 +630,10 @@ describe('the shipped Web composition', () => {
 
       // Tearing the minimal session down leaves the full one whole.
       expect((await toolNames(ctx, full.agent)).length).toBeGreaterThan(10)
-      expect(await toolNames(ctx)).toEqual(['team_task_create', 'team_task_get', 'team_task_list', 'team_task_update'])
+      expect(await toolNames(ctx)).toEqual([
+        'team_list_role_sessions', 'team_send_message',
+        'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update',
+      ])
     } finally {
       await full.dispose()
     }

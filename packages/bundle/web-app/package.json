@@ -42,6 +42,9 @@
     "presets/ptc.patch.yml",
     "presets/minimal.patch.yml",
     "presets/cordis.patch.yml",
+    "presets/agent-team-router.patch.yml",
+    "presets/agent-team-developer.patch.yml",
+    "presets/agent-team-tester.patch.yml",
     "lib/public-url-*.js",
     "lib/types/**/*.d.ts",
     "lib/types/**/*.d.ts.map",
@@ -58,7 +61,10 @@
         "./presets/chat.patch.yml",
         "./presets/ptc.patch.yml",
         "./presets/minimal.patch.yml",
-        "./presets/cordis.patch.yml"
+        "./presets/cordis.patch.yml",
+        "./presets/agent-team-router.patch.yml",
+        "./presets/agent-team-developer.patch.yml",
+        "./presets/agent-team-tester.patch.yml"
       ]
     }
   },

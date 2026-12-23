@@ -1,8 +1,12 @@
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import type {} from '@deepseek-ai/dsh-agent-preset-registry/types'
+import type { SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { MenuContribution } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { RemoteError, TestRemote } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { RoleTeamDialogInjected } from '../src/client/RoleTeamDialog.tsx'
 import { TeamModePane, TeamModeToggle, type TeamModePaneInjected } from '../src/client/TeamModeToggle.tsx'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -192,6 +196,101 @@ describe('task-board browser plugin', () => {
     await vi.waitFor(() => { expect(entry()).toBeDefined() })
     await b.fiber.dispose()
     expect(entry()).toBeUndefined()
+  })
+
+  it('registers role-team Session actions and forwards dialog mutations to the Remote service', async () => {
+    const b = await bench()
+    const routerId = brandString<SessionId>('role-router')
+    const childId = brandString<SessionId>('role-developer')
+    const plainId = brandString<SessionId>('role-plain')
+    const summary = (id: SessionId, agentPreset: string): SessionSummary => ({
+      id,
+      displayTitle: id,
+      running: false,
+      retainedBy: {},
+      blank: false,
+      updatedAt: 0,
+      projectionValues: { agentPreset },
+    })
+    const list = createSnapshotStore<SessionListState>({
+      ids: [routerId, childId, plainId],
+      byId: {
+        [routerId]: summary(routerId, 'agent-team-router'),
+        [childId]: summary(childId, 'agent-team-developer'),
+        [plainId]: summary(plainId, 'standard'),
+      },
+      phase: 'ready',
+      projectionsBySession: {},
+    })
+    b.ctx.provide('sessions', { list } as never)
+    let contribution: MenuContribution<'session'> | undefined
+    b.ctx.provide('contextMenus', {
+      register: (input: MenuContribution<'session'>) => {
+        contribution = input
+        return () => {}
+      },
+      notify: vi.fn(),
+    } as never)
+    const disposers: Array<() => void> = []
+    b.ctx.provide('remoteAccess', {
+      whenAccess: (_action: string, callback: () => unknown) => {
+        const effect = callback()
+        if (typeof effect === 'function') {
+          disposers.push(effect as () => void)
+        } else if (effect !== null && typeof effect === 'object' && Symbol.iterator in effect) {
+          for (const item of effect as Iterable<unknown>) {
+            if (typeof item === 'function') disposers.push(item as () => void)
+          }
+        }
+        return () => {}
+      },
+    } as never)
+    const listAssignments = vi.fn<Context['remote']['agentTeamRoles']['listAssignments']>()
+      .mockResolvedValue({ ok: true, value: [] })
+    const assignSubordinate = vi.fn<Context['remote']['agentTeamRoles']['assignSubordinate']>()
+      .mockResolvedValue({
+        ok: true,
+        value: {
+          leaderId: routerId,
+          childId,
+          leaderRole: 'router',
+          leaderLabel: routerId,
+          childRole: 'developer',
+          childLabel: childId,
+          attachedAt: 0,
+        },
+      })
+    const unassignSubordinate = vi.fn<Context['remote']['agentTeamRoles']['unassignSubordinate']>()
+      .mockResolvedValue({ ok: true, value: undefined })
+    new TestRemote(b.ctx, { agentTeamRoles: { listAssignments, assignSubordinate, unassignSubordinate } })
+
+    await vi.waitFor(() => { expect(contribution).toBeDefined() })
+    const signal = new AbortController().signal
+    expect(await contribution!.resolve({ sessionId: routerId, displayTitle: routerId }, signal))
+      .toMatchObject([{ id: 'manage-role-team' }])
+    expect(await contribution!.resolve({ sessionId: childId, displayTitle: childId }, signal))
+      .toMatchObject([{ id: 'assign-role-router' }])
+    expect(await contribution!.resolve({ sessionId: plainId, displayTitle: plainId }, signal)).toEqual([])
+
+    const actions = await contribution!.resolve({ sessionId: childId, displayTitle: childId }, signal)
+    await actions[0]!.run!()
+    await vi.waitFor(() => { expect(listAssignments).toHaveBeenCalledOnce() })
+    const slot = b.ctx.slots.entries('shell.overlay').find(entry => entry.options.id === 'agent-team.roles')
+    expect(slot).toBeDefined()
+    const injectDialog = slot!.inject as () => Record<string, unknown>
+    const value: object = injectDialog()
+    const injected = value as RoleTeamDialogInjected
+    expect(injected.hooks.roleTeamRequest.getSnapshot()).toMatchObject({
+      kind: 'assign',
+      childId,
+      childRole: 'developer',
+      routers: [{ sessionId: routerId, label: routerId, subordinateCount: 0 }],
+    })
+    await expect(injected.assign(childId, routerId)).resolves.toBeNull()
+    expect(assignSubordinate).toHaveBeenCalledExactlyOnceWith(routerId, childId)
+    await expect(injected.unassign(childId)).resolves.toBeNull()
+    expect(unassignSubordinate).toHaveBeenCalledExactlyOnceWith(childId)
+    for (const dispose of disposers.reverse()) dispose()
   })
 
   it('keeps the node half inert', () => {

@@ -1,5 +1,5 @@
 ---
-description: "在 Web 会话面板的「共享任务」分栏中查看共享任务板。"
+description: "在 Web UI 中查看共享任务并管理路由会话的角色挂载。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-此包为会话面板添加「共享任务」分栏，位于「子智能体」与「后台任务」之间。Host 投影帧持续更新任务状态，无需刷新控件。普通 subagent（子智能体）导航负责成员列表和队友对话。Web bundle 默认加载此包；它不添加模型可见输入。
+此包为会话面板添加「共享任务」分栏，位于「子智能体」与「后台任务」之间，并在会话右键菜单中提供将普通角色会话挂载到 router 的控件。Host 投影帧持续更新任务状态，无需刷新控件。普通 subagent（子智能体）导航负责成员列表和队友对话。Web bundle 默认加载此包；它不添加模型可见输入。
 
 ## 目录
 
@@ -39,6 +39,10 @@ Chat 隐藏历史 `/team on` 和 `/team off` 记录中尚未完成或执行成�
 
 面板根据本包注册的 `sessionPanelActivities` 活动绘制标题与灰色总计徽章，将活跃任务排在已完成任务之前组成单一平铺列表（所有活动分栏总项数不超过 10 时全部展开，否则按被折叠项总权重由低到高选择性折叠直至可见项不超过 10）。紧凑只读行在 28px 的一行中显示主题、状态图标和展开箭头，主标题 13px；展开详情（通过 `conversation.session.panel.activity.item.content` 的 `shared-tasks` 键渲染）使用 12px 文字，并从标题边缘开始。指针在收起的行上停留 500ms 后，悬停卡片显示完整主题、状态、描述和负责人。任务行遵循面板的列：状态图标中心距行起始 14px，标题从 30px 开始，箭头中心距行末端 14px。所有任务详情初始关闭，打开一项会关闭上一项。详情仅显示完整描述（如有），下方以单行显示负责人标签和负责人名称，两者使用相同颜色，间距为 4px。过长的负责人名称以省略号截断，仅在被截断时通过工具提示显示完整内容。负责人的工具提示在悬停 500ms 后显示。负责人显示任务保存的 `ownerName`，例如 `lead` 或 `reviewer/checker`，不依赖已加载的 subagent 目录。缺少 `ownerName` 时显示 `ownerId`；两个字段都没有时显示本地化的无负责人标签。会话面板负责任务板滚动，任务列表与详情不单独滚动。Agent 通过工具修改任务；面板不提供修改控件。投影失败作为一条 `attention` 活动项报告，即使没有任务也始终立即显示在分栏顶部。
 
+### 挂载角色会话
+
+普通 `agent-team-*` 会话通过会话右键菜单管理角色团队。右键非 `router` 的角色会话会打开**挂载到路由会话…**，列出当前会话列表中的路由会话及其已挂载数量，调用 `assignSubordinate(routerId, childId)` 保存，并为已有关系提供**解除挂载**。右键 `router` 会打开**管理角色团队…**，列出其已挂载会话，并允许逐项解除而不关闭对话框。两个对话框在失败时保留错误供重试，并在保存期间禁用修改操作。只有当前 peer 可以调用 `agentTeamRoles/listAssignments` 时才显示这些控件；Host 仍强制只有 `router` 可以领导下挂且 `router` 不能成为下属。对话框只选择已有会话，不创建会话、不修改预设，也不建立嵌套 router。
+
 -----
 
 <a id="understand-the-implementation"></a>
@@ -47,7 +51,7 @@ Chat 隐藏历史 `/team on` 和 `/team off` 记录中尚未完成或执行成�
 <details>
 <summary>实现细节——点击展开</summary>
 
-Client export 通过 Cordis effect 注册语言字典、`sessionPanelActivities` 活动（`id: 'shared-tasks'`、`order: 250`、`showOnIsland: false`）、按键注册的 `conversation.session.panel.activity.item.content` slot，以及模型菜单 slot；它不挂载 Remote namespace。[模型菜单](../ui-model-selection/README.zh.md#use-this-package)负责面板导航和焦点返回；Team 通过 `conversation.input.model.teamIcon` 提供触发按钮图标、通过 `conversation.input.model.options` 提供一级摘要，并通过 `conversation.input.model.pane` 的 `agent-team` 键提供设置内容。销毁插件 fiber 会移除这些注册。
+Client export 通过 Cordis effect 注册语言字典、`sessionPanelActivities` 活动（`id: 'shared-tasks'`、`order: 250`、`showOnIsland: false`）、按键注册的 `conversation.session.panel.activity.item.content` slot、模型菜单 slot，以及在 `remoteAccess` 允许 `agentTeamRoles/listAssignments` 时注册的会话右键菜单贡献和 `shell.overlay` 对话框。它不挂载 Remote namespace。[模型菜单](../ui-model-selection/README.zh.md#use-this-package)负责面板导航和焦点返回；Team 通过 `conversation.input.model.teamIcon` 提供触发按钮图标、通过 `conversation.input.model.options` 提供一级摘要，并通过 `conversation.input.model.pane` 的 `agent-team` 键提供设置内容。销毁插件 fiber 会移除这些注册。
 
 会话面板负责 `shared-tasks` 活动分栏的显示、分组、折叠、滚动和关闭。该活动从 `ctx.sessions` 读取当前 Session 的 `agentTeam` 投影，并在启用时将未删除的任务和任何投影错误投影为 `SessionPanelActivityItem` 行；`TeamTaskContent` 通过 `useProjection('agentTeam')` 读取同一投影。任务 ID、依赖、准备状态、写入范围及其提示仍保留在任务数据中，但不作为详情字段显示。
 
@@ -55,7 +59,8 @@ Client export 通过 Cordis effect 注册语言字典、`sessionPanelActivities`
 
 | 文件 | 职责 |
 |---|---|
-| [`src/client/mount.ts`](src/client/mount.ts) | 语言字典、会话面板分栏和模型菜单注册 |
+| [`src/client/mount.ts`](src/client/mount.ts) | 语言字典、会话面板分栏、模型菜单和角色团队菜单注册 |
+| [`src/client/RoleTeamDialog.tsx`](src/client/RoleTeamDialog.tsx) | 路由会话挂载与角色团队管理对话框 |
 | [`src/client/TeamBoard.tsx`](src/client/TeamBoard.tsx) | 从投影派生的任务区 |
 | [`src/client/locales.ts`](src/client/locales.ts) | 八种语言的面板与命令文案 |
 | [`src/index.ts`](src/index.ts) | 不执行行为的 Host entry |
@@ -88,6 +93,7 @@ Client export 通过 Cordis effect 注册语言字典、`sessionPanelActivities`
 
 - **无邮箱时间线** — 面板显示任务，不显示消息。
 - **没有 lifecycle 或 workspace control**——panel 不能 spawn、rename、delete 或 interrupt teammate，write scope 仍只是提示性 metadata。
+- **角色对话框只选择已有会话**——挂载或解除 router 从不创建会话、修改预设，也不会将 router 嵌套挂载到另一 router 下。
 
 <a id="dev-note"></a>
 ### 开发备注

@@ -201,10 +201,13 @@ describe.skipIf(!existsSync(join(root, 'apps/cli/lib/bin.js')))('Official option
     }
   })
 
-  it('keeps the default host and minimal tool catalogs while every optional bundle is off', async () => {
+  it('keeps the default host, role, and minimal tool catalogs while every optional bundle is off', async () => {
     const minimal = await agent('minimal')
     const standard = await agent()
-    expect(await names()).toEqual(['team_task_create', 'team_task_get', 'team_task_list', 'team_task_update'])
+    expect(await names()).toEqual([
+      'team_list_role_sessions', 'team_send_message',
+      'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update',
+    ])
     expect(await names(minimal.agent)).toEqual([process.platform === 'win32' ? 'pwsh' : 'bash', 'read_image'])
     for (const name of ['str_replace_editor', 'session_search', 'terminal_open', 'user_terminal_list']) expect(await names(standard.agent)).not.toContain(name)
     expect((await ctx.skills.list({ cwd: workspace, scope: standard.agent })).some(skill => skill.name === 'dsh-badge')).toBe(false)

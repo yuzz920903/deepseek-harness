@@ -1,5 +1,5 @@
 ---
-description: "为开启 Team 的 Session提供四个任务板工具和共享任务指导。"
+description: "为 Team 与角色会话提供四个任务板工具、角色群发现与消息以及共享任务指导。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-此包让 subagent（子智能体）树中的每个 agent 创建、认领并完成共享任务。它添加四个任务 schema 和共享任务板指导。普通 subagent 控制工具负责发现、通信、中断和收件箱等待。基础 bundle 加载服务与工具；新 Session 默认关闭 Team 模式。
+此包让 subagent（子智能体）树中的每个 agent 创建、认领并完成共享任务，并让 router 领导的 Agent Team 角色会话互相发现和发送消息。它添加四个任务 schema、角色群发现与消息 schema 和两类指导。普通 subagent 控制工具负责子代理发现、通信、中断和收件箱等待。基础 bundle 加载服务与工具；新 Session 默认关闭 Team 模式。
 
 ## 目录
 
@@ -51,6 +51,7 @@ kind: "package-reference"
 任务工具补充普通 subagent 控制工具：
 
 - **管理任务板**——`team_task_create`、`team_task_list`、`team_task_get` 与 `team_task_update` 添加、浏览、读取与更新共享任务。
+- **发现角色会话**——`team_list_role_sessions` 列出其他普通 `agent-team-*` 会话及其角色、名称、能力与已挂载的 router。
 - **等待收件箱输入** — `wait_agent` 属于 `@deepseek-ai/dsh-tool-subagent-control`，无需此包即可使用。
 - **创建和联系队友**——`subagent`、`subagent_fork`、`send_message`、`list_agents` 和 `interrupt_agent` 来自子代理工具包，本包不修改它们。
 
@@ -58,9 +59,15 @@ kind: "package-reference"
 
 `write_scopes` 接受相对工作区根目录的文件或目录前缀，仅作提示，不接受绝对路径或 `..` 路径段。创建不修改工作区文件的任务时省略或传 `[]`；执行 `edit` 时省略会保留原范围，`[]` 会清空范围。
 
+### 角色群发现与消息
+
+每个普通 `agent-team-<role>` 会话都会收到 `team_list_role_sessions`。拥有 router 或至少一个直接下属的角色会话还会收到 `team_send_message`：router 必须传入直接下属的 Session id，下属可以省略 id 以联系其 router。工具通过 Agent 注册表与预设注册表解析冷接收方，把已接受消息以 steer 送入其收件箱，只返回接受结果。下属在本轮完成时自动把最终助手答复回报给 router。
+
 ### 成功与失败的表现
 
 任务工具返回紧凑的 JSON 任务视图或分页。过期修订、未授权操作和未就绪任务返回错误。
+
+角色工具返回紧凑 JSON；非角色调用方、缺失的关系与不可用的目标会话会返回错误。
 
 -----
 
@@ -74,26 +81,28 @@ kind: "package-reference"
 
 ### 设计理念
 
-适配器建立在四项承诺之上：
+适配器建立在五项承诺之上：
 
 - **按 Session 选择工具。** 适配器为根 Session 已开启 Team 模式的每个 Agent 添加共享任务工具；服务在调用时解析树权限。
-- **一个工具族。** Team 不注册消息、列表或中断工具；标准 subagent 工具同样服务 Lead 与 teammate。
+- **树内单一工具族。** 对于 subagent 树，Team 不注册消息、列表或中断工具；标准 subagent 工具同样服务 Lead 与 teammate。角色会话使用独立的角色群工具。
 - **声明式结果，紧凑 JSON。** 每个工具都声明完整结果 schema，并把该值渲染为紧凑 JSON，因此编译器会对照向模型承诺的结果检查 `execute`，任何结果都不会在缩进上消耗 token。
 - **领域掌握裁决权。** 工具委托给 `ctx.agentTeams`，后者强制执行 Lead 权限与 revision 校验；适配器不添加更弱的路径。
+- **角色通道保持作用域隔离。** 每个角色会话都能看到 `team_list_role_sessions`；`team_send_message` 只在存在在线 router 关系时显示，`agent-team:roles` 也只在存在该关系时加入关系条目，权限检查委托给 `ctx.agentTeamRoles`。
 
 ### 源码地图
 
 | 文件 | 职责 |
 |---|---|
 | [`src/index.ts`](src/index.ts) | 插件入口、已移除键拒绝、Team 策略，以及四个按 Agent 提供的任务工具 |
+| [`src/role-tools.ts`](src/role-tools.ts) | 角色团队运行时上下文、发现与 `team_send_message` 注册 |
 
 ### 策略与工具
 
-一次插件注册提供动态的 `team:policy` 段落，以及 `ctx.tools` 所引入 `AgentToolRegistry` 中的四个任务工具。该段落和每个 Agent 的工具集合都跟随该 Agent 根 Session 的选择，包括 fork 子级。根不可用时禁用 Team 工具与指导。树权限从 `ctx.subagents.rootOf(agent)` 派生；在 `ctx.agentTeams` 中任务负责人保留为 Session id。所有者参数通过 `ctx.subagents.resolveName()` 解析，解析不授予权限。结果以 `owner: ownerName ?? ownerId` 取代保存的 `ownerId` 和 `ownerName` 字段。展示任务或编辑其内容无需读取后代目录。身份、发现、通信和等待属于 [subagent 控制工具](../../subagent/tool-subagent-control/README.zh.md)，切换 Team 模式时归属不变；开启 Team 模式只会去掉其中的结果汇报要求。subagent 运行时负责投递最终结果。
+一次插件注册提供动态的 `team:policy` 段落，以及 `ctx.tools` 所引入 `AgentToolRegistry` 中的四个任务工具。该段落和每个 Agent 的工具集合都跟随该 Agent 根 Session 的选择，包括 fork 子级。根不可用时禁用 Team 工具与指导。树权限从 `ctx.subagents.rootOf(agent)` 派生；在 `ctx.agentTeams` 中任务负责人保留为 Session id。所有者参数通过 `ctx.subagents.resolveName()` 解析，解析不授予权限。结果以 `owner: ownerName ?? ownerId` 取代保存的 `ownerId` 和 `ownerName` 字段。展示任务或编辑其内容无需读取后代目录。身份、发现、通信和等待属于 [subagent 控制工具](../../subagent/tool-subagent-control/README.zh.md)，切换 Team 模式时归属不变；开启 Team 模式只会去掉其中的结果汇报要求。subagent 运行时负责投递最终结果。每个普通角色会话都会从同一注册表收到 `team_list_role_sessions` 与 `agent-team:roles` 运行时上下文；router 或下属关系会额外提供 `team_send_message`，`ctx.agentTeamRoles` 负责关系授权和投递。
 
 ### 按作用域注册与拆除
 
-插件在 Agent 创建、fork 或恢复时设置其任务工具；子级在 `subagent/start` 时加入其树时也会设置。除没有在线根的子级外，读取根的模式失败会使该 Agent 的创建失败。收到 `team/mode` Session 事件时以及 `agent/disposed` 之后，插件更新每个 Agent，因此根已消失的子级会失去这些工具；插件加载时也会更新已存在的 Agent。策略文本在提示词组装时求值。策略已准入后，禁用 Team 模式会追加撤销通知；卸载此插件会在下一次被接受的组装中追加退出通知。步骤运行期间被撤下的任务工具会使该步骤中尚未开始的调用以 `UNKNOWN_TOOL` 失败，任务操作在开始前还会检查当前模式。插件释放时由各注册所属的 effect 移除全部注册。
+插件在 Agent 创建、fork 或恢复时设置其任务工具；子级在 `subagent/start` 时加入其树时也会设置。除没有在线根的子级外，读取根的模式失败会使该 Agent 的创建失败。收到 `team/mode` Session 事件时以及 `agent/disposed` 之后，插件更新每个 Agent，因此根已消失的子级会失去这些工具；插件加载时也会更新已存在的 Agent。插件在收到 `agent-team/roles-changed`、`agent-preset/selected` 时以及 `ctx.agentTeamRoles` 可用时同步角色工具。策略文本在提示词组装时求值。策略已准入后，禁用 Team 模式会追加撤销通知；卸载此插件会在下一次被接受的组装中追加退出通知。步骤运行期间被撤下的任务工具会使该步骤中尚未开始的调用以 `UNKNOWN_TOOL` 失败，任务操作在开始前还会检查当前模式。插件释放时由各注册所属的 effect 移除全部注册。
 
 </details>
 
@@ -104,7 +113,7 @@ kind: "package-reference"
 
 当包级约定不够用时阅读以下页面。它们从领域服务逐步进入 subagent 控制工具与精确 schema。
 
-- [agent-team 包](../agent-team/README.zh.md)——这些工具背后的 `ctx.agentTeams` 领域服务。
+- [agent-team 包](../agent-team/README.zh.md)——这些工具背后的 `ctx.agentTeams` 与 `ctx.agentTeamRoles` 领域服务。
 - [Agent Teams 子系统](../../../docs/subsystems/agent-team.zh.md)——持久 Team 类型与服务 API。
 - [subagent 控制工具](../../subagent/tool-subagent-control/README.zh.md) — 通信、列表、中断和收件箱等待。
 - [生成的工具目录](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-agent-team)——模型接收的每个工具 schema。
@@ -154,6 +163,20 @@ Task changes do not end wait_agent calls, add inbox messages, or start idle agen
 
 这些 schema 对 Lead 与每个后代（包括 `subagent_fork` 子级）都相同，因此 fork 的工具列表与父级请求前缀一致。工具结果追加在可复用前缀之后。加载或卸载插件会改变每个成员的工具列表，并使其已缓存前缀失效。
 
+### 角色工具 schema
+
+#### 模型看到什么
+
+每个普通 `agent-team-*` 会话都会收到 `team_list_role_sessions`，它返回其他普通角色会话及其角色、名称、能力与已挂载的 router。每个普通角色会话也会收到 `agent-team:roles` 运行时上下文；拥有 router 或直接下属的角色会话还会收到 `team_send_message`，未挂载的角色会话只会看到目录工具和一条说明自身角色的上下文，不会看到角色关系或消息工具。两个角色 schema 都出现在[生成的工具目录](../../../docs/tool-catalog.zh.md#deepseek-aidsh-tool-agent-team)中。
+
+#### Token 影响
+
+`team_list_role_sessions` 为每个角色会话增加固定 schema，只在调用时产生结果文本。`team_send_message` 只在存在角色关系时增加一个 schema；运行时上下文随直接成员的加入而增长。
+
+#### KV Cache 影响
+
+角色会话在创建或关系变化时接收角色工具 schema。关系变化会改变该会话的工具列表与下一次运行时上下文快照，不影响无关会话。
+
 ## 已知限制与延期工作
 
 <a id="known-limitations-and-deferred-work"></a>
@@ -163,6 +186,7 @@ Task changes do not end wait_agent calls, add inbox messages, or start idle agen
 - **提示词策略只负责协调，不负责 confinement**——它无法阻止 Bash 或外部进程写入重叠文件。
 - **任务权限需要在线根** — 工具可用不保证操作执行时调用者的根仍在线。
 - **无 Web 控件** — 浏览器任务板展示不属于此运行时包。
+- **通用 Web 工具行** — `team_list_role_sessions` 与 `team_send_message` 不注册按键 Web 卡片，内置客户端通过通用行显示其原始参数与结果。
 
 <a id="dev-note"></a>
 ### 开发备注

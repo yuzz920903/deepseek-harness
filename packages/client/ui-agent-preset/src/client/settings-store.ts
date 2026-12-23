@@ -46,12 +46,20 @@ export interface AgentPresetOption {
   description?: string
 }
 
+const CODING_TOOL_PRESETS: ReadonlySet<string> = new Set([
+  'ptc',
+  'minimal',
+  'agent-team-router',
+  'agent-team-developer',
+  'agent-team-tester',
+])
+
 /** Whether a shipped preset requires the Coding Tools preference.
  * @param preset Roster entry; named custom overrides keep their own behavior.
- * @returns True only for the built-in PTC and Minimal presets.
+ * @returns True for the built-in development-oriented presets.
  */
 export function requiresCodingTools(preset: AgentPresetOption | undefined): boolean {
-  return preset !== undefined && isBuiltInPreset(preset) && (preset.id === 'ptc' || preset.id === 'minimal')
+  return preset !== undefined && isBuiltInPreset(preset) && CODING_TOOL_PRESETS.has(preset.id)
 }
 
 /** One roster entry exactly as the host reports it. */

@@ -309,6 +309,26 @@
     },
     {
       "doc": "docs/subsystems/agent-team.md",
+      "symbol": "RoleTeamMember",
+      "source": "packages/team/agent-team/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/agent-team.md",
+      "symbol": "RoleTeamContext",
+      "source": "packages/team/agent-team/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/agent-team.md",
+      "symbol": "RoleTeamDirectoryMember",
+      "source": "packages/team/agent-team/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/agent-team.md",
+      "symbol": "RoleTeamAssignmentView",
+      "source": "packages/team/agent-team/src/types.ts"
+    },
+    {
+      "doc": "docs/subsystems/agent-team.md",
       "symbol": "TeamProjection",
       "source": "packages/team/agent-team/src/types.ts"
     },

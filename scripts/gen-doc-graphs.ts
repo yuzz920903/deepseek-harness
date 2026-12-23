@@ -1080,6 +1080,14 @@ const SERVICE_ROLES: ServiceRole[] = [
     note: 'Owns the shared task DAG for a subagent tree; tool-agent-team contributes task controls.',
   },
   {
+    key: 'agentTeamRoles',
+    pkg: 'agent-team',
+    title: 'Router-led role team',
+    mode: 'core',
+    consumers: ['tool-agent-team', 'client-ui-agent-team'],
+    note: 'Stores router-to-subordinate associations, exposes role relationships to model context, and delivers messages between ordinary role Sessions.',
+  },
+  {
     key: 'claudeCodeMods',
     pkg: 'experimental-claude-code-mods',
     title: 'Claude Code mods bridge',

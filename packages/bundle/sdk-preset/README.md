@@ -1,5 +1,5 @@
 ---
-description: "SDK profile whose Agents mount the agent presets the Web app ships, so an SDK client runs the Standard, Chat, PTC, Minimal, or Creator composition with the same child rows as the Web app."
+description: "SDK profile whose Agents mount the agent presets the Web app ships, so an SDK client runs the Standard, Chat, PTC, Minimal, Creator, or Agent Team composition with the same child rows as the Web app."
 kind: "package-bundle"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Use `dsh --profile sdk-preset` when an SDK client needs Agents composed like the Web app's agent presets. The profile layers this bundle over `dsh-base` and `dsh-sdk-app`: it switches off the Host rows that the presets declare and enables the preset registry with the five declarations the Web bundle ships (`standard`, `chat`, `ptc`, `minimal`, `cordis`). Each new Session mounts the registry default, `standard` unless a launch patch selects another. Live configuration reload runs as in the Web app. The `sdk` profile is unchanged and keeps composing its Agent on the Host.
+Use `dsh --profile sdk-preset` when an SDK client needs Agents composed like the Web app's agent presets. The profile layers this bundle over `dsh-base` and `dsh-sdk-app`: it switches off the Host rows that the presets declare and enables the preset registry with the eight declarations the Web bundle ships (`standard`, `chat`, `ptc`, `minimal`, `cordis`, `agent-team-router`, `agent-team-developer`, `agent-team-tester`). Each new Session mounts the registry default, `standard` unless a launch patch selects another. Live configuration reload runs as in the Web app. The `sdk` profile is unchanged and keeps composing its Agent on the Host.
 
 ## Table of Contents
 
@@ -105,7 +105,7 @@ The system prompt sections, tool names and schemas, runtime context, skill catal
 
 #### Token effect
 
-That of the selected preset: `standard` and `cordis` send the full tool roster, `ptc` sends `run_code` with the generated tool SDK section, and `chat` and `minimal` send a complete persona and their few tools. The [Chat preset](../web-app/README.md#use-this-package) limits the SDK Agent to the same Web tools even when the Host adds other tools.
+That of the selected preset: `standard` and `cordis` send the full tool roster, `ptc` sends `run_code` with the generated tool SDK section, `chat` and `minimal` send a complete persona and their few tools, and the three `agent-team-*` presets send their role-specific tools and runtime role context. The [Chat preset](../web-app/README.md#use-this-package) limits the SDK Agent to the same Web tools even when the Host adds other tools.
 
 #### KV Cache effect
 

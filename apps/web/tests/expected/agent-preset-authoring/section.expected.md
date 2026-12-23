@@ -51,5 +51,23 @@
       - 'button "模式说明: 创造模式"': 模式说明
       - 'button "如何使用: 创造模式"': 如何使用
       - 'button "查看配置: 创造模式"': 查看配置
+    - listitem:
+      - 'button "设为新任务默认: Agent 团队路由"':
+        - text: Agent 团队路由 内置
+        - code: agent-team-router
+        - text: 将用户请求分发到已挂载的角色会话，拆分任务并汇总各会话的回复。
+      - 'button "查看配置: Agent 团队路由"': 查看配置
+    - listitem:
+      - 'button "设为新任务默认: Agent 团队开发"':
+        - text: Agent 团队开发 内置
+        - code: agent-team-developer
+        - text: 负责代码编写、单元测试，并在测试通过后管理 Git 提交。
+      - 'button "查看配置: Agent 团队开发"': 查看配置
+    - listitem:
+      - 'button "设为新任务默认: Agent 团队测试"':
+        - text: Agent 团队测试 内置
+        - code: agent-team-tester
+        - text: 负责部署、CI/CD 与集成测试，验证已完成的变更。
+      - 'button "查看配置: Agent 团队测试"': 查看配置
   - heading "自定义" [level=3]
   - button "让 Agent 帮我创建预设模式"

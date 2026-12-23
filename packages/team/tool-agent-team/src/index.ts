@@ -1,14 +1,23 @@
-/** Task-board tools and guidance added for Agents whose subagent tree runs in Team mode. */
+/** Task-board tools and guidance plus router-led role-group discovery and messaging. */
 
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { Agent } from '@deepseek-ai/dsh-agent'
+import type {} from '@deepseek-ai/dsh-agent-preset-registry'
 import { SubagentError } from '@deepseek-ai/dsh-subagent'
 import type { TeamTaskId, TeamTaskView } from '@deepseek-ai/dsh-agent-team'
 import { defineTool, ToolArgsError, ToolContextUnavailableError } from '@deepseek-ai/dsh-tools'
 import { AgentToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import type { InferValue, ValueSchemaSpec } from '@deepseek-ai/dsh-tools'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import {
+  hasRoleTeamChannel,
+  isRoleTeamSession,
+  registerRoleTeamContext,
+  registerRoleTeamTools,
+  ROLE_TEAM_DISCOVERY_TOOL_NAMES,
+  ROLE_TEAM_TOOL_NAMES,
+} from './role-tools.ts'
 
 /** Cordis plugin name. */
 export const name = 'tool-agent-team'
@@ -117,7 +126,13 @@ export function apply(ctx: Context, config: Config = {}): void {
     }
   }
   const tools = new AgentToolRegistry()
-  const sync = (agent: Agent): void => { tools.set(agent, enabled(agent) ? TEAM_TOOL_NAMES : []) }
+  const sync = (agent: Agent): void => {
+    const names: string[] = []
+    if (enabled(agent)) names.push(...TEAM_TOOL_NAMES)
+    if (isRoleTeamSession(ctx, agent)) names.push(...ROLE_TEAM_DISCOVERY_TOOL_NAMES)
+    if (hasRoleTeamChannel(ctx, agent)) names.push(...ROLE_TEAM_TOOL_NAMES)
+    tools.set(agent, names)
+  }
   const syncAll = (): void => { for (const agent of ctx.agents.list()) sync(agent) }
   ctx.on('agent/created', ({ agent }) => { sync(agent) })
   ctx.on('subagent/start', ({ id }) => {
@@ -125,7 +140,10 @@ export function apply(ctx: Context, config: Config = {}): void {
     if (child !== undefined) sync(child)
   })
   // A root mode change reaches every descendant; a disposed root leaves its children without Team mode.
-  ctx.on('session/event', (_session, event) => { if (event.type === 'team/mode') syncAll() }, { global: true })
+  ctx.on('session/event', (_session, event) => {
+    if (event.type === 'team/mode' || event.type === 'agent-preset/selected') syncAll()
+  }, { global: true })
+  ctx.on('agent-team/roles-changed', syncAll)
   ctx.on('agent/disposed', syncAll)
   ctx.systemPrompt.section({
     name: 'team:policy',
@@ -255,8 +273,12 @@ export function apply(ctx: Context, config: Config = {}): void {
       return withOwnerName(task)
     },
   })), 'tool-agent-team.team_task_update')
+  registerRoleTeamTools(ctx, tools)
   // Including after registration lets a name conflict fail this plugin at load.
   ctx.tools.include(tools)
+  registerRoleTeamContext(ctx)
   // Agents created before this plugin loaded receive no creation event.
   syncAll()
+  // An existing Agent gains role tools once the role-association service arrives.
+  ctx.inject(['agentTeamRoles'], () => { syncAll() })
 }

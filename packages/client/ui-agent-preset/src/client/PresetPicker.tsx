@@ -37,7 +37,7 @@ export interface PresetPickerClasses {
 export interface PresetPickerProps extends PropsLocale<'settings.agentPreset'> {
   /** Chip snapshot: options, the shown preset, pending work, and the last refusal. */
   readonly state: AgentPresetSeatState
-  /** Shared Developer tools preference; off hides the PTC and Minimal menu choices. */
+  /** Shared Developer tools preference; off hides presets that require Coding Tools. */
   readonly developerTools: boolean
   /** Select one preset; resolves to a refusal, or undefined. */
   readonly select: (id: string) => Promise<string | undefined>

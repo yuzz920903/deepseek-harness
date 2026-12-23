@@ -1,5 +1,5 @@
 ---
-description: "Four task-board tools and shared-task guidance for Team-enabled Sessions."
+description: "Four task-board tools, role-group discovery and messaging, and shared-task guidance for Team and role Sessions."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package lets every agent in a subagent tree create, claim, and complete shared tasks. It adds four task schemas and shared-board guidance. Ordinary subagent controls own discovery, messaging, interruption, and inbox waiting. The base bundle loads the service and tools; new Sessions default to Team mode off.
+This package lets every agent in a subagent tree create, claim, and complete shared tasks, and lets router-led Agent Team role Sessions discover and message one another. It adds four task schemas, role-group discovery and message schemas, and both guidance surfaces. Ordinary subagent controls own subagent discovery, messaging, interruption, and inbox waiting. The base bundle loads the service and tools; new Sessions default to Team mode off.
 
 ## Table of Contents
 
@@ -51,6 +51,7 @@ Ask the Lead to start a subagent to review the diff, add a review task, and wait
 The task tools complement the ordinary subagent controls:
 
 - **Manage the task board** — `team_task_create`, `team_task_list`, `team_task_get`, and `team_task_update` add, browse, read, and update shared tasks.
+- **Discover role Sessions** — `team_list_role_sessions` lists other ordinary `agent-team-*` Sessions with their roles, labels, capabilities, and assigned routers.
 - **Wait for inbox input** — `wait_agent` belongs to `@deepseek-ai/dsh-tool-subagent-control` and remains available without this package.
 - **Create and reach teammates** — `subagent`, `subagent_fork`, `send_message`, `list_agents`, and `interrupt_agent` come from the subagent tool packages and are unchanged by this package.
 
@@ -58,9 +59,15 @@ Task `owner` arguments accept the names that `list_agents` shows: `lead`, a full
 
 `write_scopes` accepts advisory file or directory prefixes relative to the workspace root, with no absolute paths or `..` segments. Omit it or pass `[]` when creating a task with no workspace writes. For `edit`, omission keeps existing scopes and `[]` clears them.
 
+### Role-team discovery and messaging
+
+Every ordinary `agent-team-<role>` Session receives `team_list_role_sessions`. Role Sessions with a router or at least one direct subordinate also receive `team_send_message`: a router must pass a direct subordinate's Session id, while a subordinate may omit the id to message its router. The tool resolves a cold recipient through the Agent registry and preset registry, steers the accepted message into its inbox, and returns only acceptance. A subordinate's final assistant answer is reported to its router automatically when a turn completes.
+
 ### What success and failure look like
 
 Task tools return compact JSON task views or pages. Stale revisions, unauthorized actions, and unready tasks return errors.
+
+Role tools return compact JSON; non-role callers, missing relationships, and unavailable target Sessions return errors.
 
 -----
 
@@ -74,26 +81,28 @@ This section explains the design decisions behind the adapter and points at the 
 
 ### Design philosophy
 
-The adapter is built on four commitments:
+The adapter is built on five commitments:
 
 - **Session-selected tools.** The adapter adds the shared task tools to each Agent whose root Session has Team mode enabled; the service resolves tree authority when called.
-- **One tool family.** Team registers no messaging, listing, or interruption tool; the standard subagent tools serve Leads and teammates alike.
+- **One tree tool family.** For subagent trees, Team registers no messaging, listing, or interruption tool; the standard subagent tools serve Leads and teammates alike. Role Sessions use the separate role-group tools.
 - **Declared results, compact JSON.** Every tool declares its complete result schema and renders that value as compact JSON, so the compiler checks `execute` against what the model is promised and no result spends tokens on indentation.
 - **The domain owns authority.** Tools delegate to `ctx.agentTeams`, which enforces Lead authority and revision checks; the adapter adds no weaker path.
+- **Role channels stay scoped.** Every role Session sees `team_list_role_sessions`; `team_send_message` appears only with a live router relation, `agent-team:roles` adds relationship entries only with that relation, and delegate checks go to `ctx.agentTeamRoles`.
 
 ### Source map
 
 | File | Role |
 |---|---|
 | [`src/index.ts`](src/index.ts) | Plugin entry, removed-key rejection, Team policy and four per-Agent task tools |
+| [`src/role-tools.ts`](src/role-tools.ts) | Role-team runtime context, discovery, and `team_send_message` registration |
 
 ### Policy and tools
 
-One plugin registration provides a dynamic `team:policy` section and four task tools in an `AgentToolRegistry` that `ctx.tools` includes. The section and each Agent's tool set follow the Agent's root Session selection, including fork children. An unavailable root disables Team tools and guidance. Tree authority comes from `ctx.subagents.rootOf(agent)`; task owners remain Session ids in `ctx.agentTeams`. Owner arguments resolve through `ctx.subagents.resolveName()`, which grants no authority. Results replace the saved `ownerId` and `ownerName` fields with `owner: ownerName ?? ownerId`. Displaying a task or editing its content requires no descendant catalog reads. Identity, discovery, communication, and waiting belong to [subagent controls](../../subagent/tool-subagent-control/README.md) and keep that ownership when Team mode switches; enabling Team mode removes only their result report instruction. The subagent runtime delivers final results.
+One plugin registration provides a dynamic `team:policy` section and four task tools in an `AgentToolRegistry` that `ctx.tools` includes. The section and each Agent's tool set follow the Agent's root Session selection, including fork children. An unavailable root disables Team tools and guidance. Tree authority comes from `ctx.subagents.rootOf(agent)`; task owners remain Session ids in `ctx.agentTeams`. Owner arguments resolve through `ctx.subagents.resolveName()`, which grants no authority. Results replace the saved `ownerId` and `ownerName` fields with `owner: ownerName ?? ownerId`. Displaying a task or editing its content requires no descendant catalog reads. Identity, discovery, communication, and waiting belong to [subagent controls](../../subagent/tool-subagent-control/README.md) and keep that ownership when Team mode switches; enabling Team mode removes only their result report instruction. The subagent runtime delivers final results. Every ordinary role Session receives `team_list_role_sessions` and the `agent-team:roles` runtime context from the same registry; a router or subordinate relationship adds `team_send_message`, and `ctx.agentTeamRoles` owns relationship authorization and delivery.
 
 ### Scoped registration and teardown
 
-The plugin sets an Agent's task tools when the Agent is created, forked, or resumed, and when a child joins its tree on `subagent/start`; a failure to read the root's mode, other than for a child without a live root, fails the Agent's creation. It updates every Agent on a `team/mode` Session event and after `agent/disposed`, so a child whose root is gone loses them, and it updates the Agents that exist when it loads. Policy text is evaluated during prompt assembly. After the policy has been admitted, disabling Team mode appends a notice withdrawing it; unloading this plugin appends its retirement notice on the next accepted assembly. A task tool withdrawn while a step runs fails that step's unstarted calls as `UNKNOWN_TOOL`, and task operations check the current mode before starting. Plugin disposal removes all registrations through their owning effects.
+The plugin sets an Agent's task tools when the Agent is created, forked, or resumed, and when a child joins its tree on `subagent/start`; a failure to read the root's mode, other than for a child without a live root, fails the Agent's creation. It updates every Agent on a `team/mode` Session event and after `agent/disposed`, so a child whose root is gone loses them, and it updates the Agents that exist when it loads. It synchronizes role tools on `agent-team/roles-changed`, `agent-preset/selected`, and when `ctx.agentTeamRoles` becomes available. Policy text is evaluated during prompt assembly. After the policy has been admitted, disabling Team mode appends a notice withdrawing it; unloading this plugin appends its retirement notice on the next accepted assembly. A task tool withdrawn while a step runs fails that step's unstarted calls as `UNKNOWN_TOOL`, and task operations check the current mode before starting. Plugin disposal removes all registrations through their owning effects.
 
 </details>
 
@@ -104,7 +113,7 @@ The plugin sets an Agent's task tools when the Agent is created, forked, or resu
 
 Read these pages when the package-level contract is not enough. They move from the domain service to the subagent controls and the exact schemas.
 
-- [agent-team package](../agent-team/README.md) — the `ctx.agentTeams` domain service behind these tools.
+- [agent-team package](../agent-team/README.md) — the `ctx.agentTeams` and `ctx.agentTeamRoles` domain services behind these tools.
 - [Agent Teams subsystem](../../../docs/subsystems/agent-team.md) — durable Team types and service API.
 - [Subagent control tools](../../subagent/tool-subagent-control/README.md) — messaging, listing, interruption, and inbox waiting.
 - [Generated tool catalog](../../../docs/tool-catalog.md#deepseek-aidsh-tool-agent-team) — every tool schema the model receives.
@@ -154,6 +163,20 @@ The four schemas are a fixed cost per request. Tool results add compact JSON; `t
 
 The schemas are identical for the Lead and every descendant, including `subagent_fork` children, so a fork's tool list matches its parent's request prefix. Tool results append after the reusable prefix. Loading or unloading the plugin changes every member's tool list and invalidates their cached prefixes.
 
+### Role tool schemas
+
+#### What the model sees
+
+Every ordinary `agent-team-*` Session receives `team_list_role_sessions`, which returns other ordinary role Sessions with their roles, labels, capabilities, and assigned routers. Every ordinary role Session also receives the `agent-team:roles` runtime context; a role Session with a router or direct subordinate additionally receives `team_send_message`, while an unassigned role Session sees the directory tool and a context line naming its role without a relationship or the message tool. Both role schemas appear in the [generated tool catalog](../../../docs/tool-catalog.md#deepseek-aidsh-tool-agent-team).
+
+#### Token effect
+
+`team_list_role_sessions` adds its fixed schema to every role Session and contributes result text only when called. `team_send_message` adds one schema only while a role relationship exists; the runtime context grows with direct membership.
+
+#### KV Cache effect
+
+A role Session receives role tool schemas when created or when its relationship changes. A relationship change alters that Session's tool list and next runtime-context snapshot without changing unrelated Sessions.
+
 ## Known Limitations and Deferred Work
 
 <a id="known-limitations-and-deferred-work"></a>
@@ -163,6 +186,7 @@ These limits describe what the policy and tools cannot guarantee for a team. The
 - **Prompt policy is coordination, not confinement** — it cannot stop Bash or external processes from writing overlapping files.
 - **Task authority needs a live root** — tool availability does not guarantee that the caller’s root remains available when an operation executes.
 - **No Web controls** — browser task-board presentation is outside this runtime package.
+- **Generic Web tool rows** — `team_list_role_sessions` and `team_send_message` register no keyed Web card, so the built-in client shows its raw arguments and results through the generic row.
 
 <a id="dev-note"></a>
 ### Dev Note

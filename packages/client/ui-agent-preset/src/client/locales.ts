@@ -27,6 +27,12 @@ export type AgentPresetSettingsKey =
   | 'presetMinimalDescription'
   | 'presetCordisName'
   | 'presetCordisDescription'
+  | 'presetAgentTeamRouterName'
+  | 'presetAgentTeamRouterDescription'
+  | 'presetAgentTeamDeveloperName'
+  | 'presetAgentTeamDeveloperDescription'
+  | 'presetAgentTeamTesterName'
+  | 'presetAgentTeamTesterDescription'
   | 'inUse'
   | 'noDescription'
   | 'brokenBadge'
@@ -73,6 +79,15 @@ export const en: Record<AgentPresetSettingsKey, string> = {
   presetCordisName: 'Creator mode',
   presetCordisDescription:
     'Customize DSH through conversation. Let the agent write plugins that add features or UI, or combine tools and prompts to create your own mode.',
+  presetAgentTeamRouterName: 'Agent team router',
+  presetAgentTeamRouterDescription:
+    'Routes user requests across attached role sessions, splits tasks, and integrates their reports.',
+  presetAgentTeamDeveloperName: 'Agent team developer',
+  presetAgentTeamDeveloperDescription:
+    'Writes code, adds and runs unit tests, and manages Git changes after tests pass.',
+  presetAgentTeamTesterName: 'Agent team tester',
+  presetAgentTeamTesterDescription:
+    'Handles deployment, CI/CD, and integration testing for completed changes.',
 
   inUse: 'New task default',
 
@@ -121,6 +136,12 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
   presetMinimalDescription: 'Agent 使用终端和图片读取工具，并支持上下文压缩，适合测试和对比其基础表现。',
   presetCordisName: '创造模式',
   presetCordisDescription: '用对话定制 DSH：让 Agent 编写插件，添加新功能或界面；也能组合工具和提示词，创建自己的模式。',
+  presetAgentTeamRouterName: 'Agent 团队路由',
+  presetAgentTeamRouterDescription: '将用户请求分发到已挂载的角色会话，拆分任务并汇总各会话的回复。',
+  presetAgentTeamDeveloperName: 'Agent 团队开发',
+  presetAgentTeamDeveloperDescription: '负责代码编写、单元测试，并在测试通过后管理 Git 提交。',
+  presetAgentTeamTesterName: 'Agent 团队测试',
+  presetAgentTeamTesterDescription: '负责部署、CI/CD 与集成测试，验证已完成的变更。',
 
   inUse: '新任务默认',
 
@@ -174,6 +195,12 @@ export const ja = {
   'presetMinimalDescription': 'エージェントはターミナルと画像読み取りを使用し、コンテキスト圧縮にも対応します。基本的な性能のテストや比較に役立ちます。',
   'presetCordisName': 'クリエイターモード',
   'presetCordisDescription': '会話を通じて DSH をカスタマイズします。機能や UI を追加するプラグインをエージェントに書かせたり、ツールとプロンプトを組み合わせて独自のモードを作成したりできます。',
+  'presetAgentTeamRouterName': 'Agent チームルーター',
+  'presetAgentTeamRouterDescription': 'ユーザーの依頼を接続済みのロールセッションに振り分け、タスクを分割し、結果を統合します。',
+  'presetAgentTeamDeveloperName': 'Agent チーム開発者',
+  'presetAgentTeamDeveloperDescription': 'コードを実装し、単体テストを追加・実行し、テスト成功後に Git の変更を管理します。',
+  'presetAgentTeamTesterName': 'Agent チームテスター',
+  'presetAgentTeamTesterDescription': '完了した変更のデプロイ、CI/CD、統合テストを担当します。',
   'inUse': '新しいタスクの既定',
   'noDescription': '説明はありません。',
   'brokenBadge': '読み込みに失敗',
@@ -221,6 +248,15 @@ export const es = {
   presetCordisName: 'Modo creador',
   presetCordisDescription:
     'Personaliza DSH a través de la conversación. Deje que el agente escriba complementos que agreguen funciones o interfaz de usuario, o combine herramientas e indicaciones para crear su propio modo.',
+  presetAgentTeamRouterName: 'Router de equipo de agentes',
+  presetAgentTeamRouterDescription:
+    'Distribuye las solicitudes del usuario entre las sesiones de rol conectadas, divide las tareas e integra las respuestas.',
+  presetAgentTeamDeveloperName: 'Desarrollador de equipo de agentes',
+  presetAgentTeamDeveloperDescription:
+    'Escribe código, añade y ejecuta pruebas unitarias y gestiona los cambios de Git cuando las pruebas pasan.',
+  presetAgentTeamTesterName: 'Probador de equipo de agentes',
+  presetAgentTeamTesterDescription:
+    'Se encarga del despliegue, CI/CD y las pruebas de integración de los cambios completados.',
 
   inUse: 'Nueva tarea predeterminada',
 
@@ -274,6 +310,15 @@ export const fr = {
   presetCordisName: 'Mode Créateur',
   presetCordisDescription:
     "Personnalisez DSH via la conversation. Laissez l'agent écrire des plugins qui ajoutent des fonctionnalités ou une interface utilisateur, ou combinez des outils et des invites pour créer votre propre mode.",
+  presetAgentTeamRouterName: 'Routeur d’équipe d’agents',
+  presetAgentTeamRouterDescription:
+    'Répartit les demandes de l’utilisateur entre les sessions de rôle rattachées, découpe les tâches et intègre les réponses.',
+  presetAgentTeamDeveloperName: 'Développeur d’équipe d’agents',
+  presetAgentTeamDeveloperDescription:
+    'Écrit le code, ajoute et exécute les tests unitaires, et gère les modifications Git une fois les tests réussis.',
+  presetAgentTeamTesterName: 'Testeur d’équipe d’agents',
+  presetAgentTeamTesterDescription:
+    'Prend en charge le déploiement, la CI/CD et les tests d’intégration des modifications terminées.',
 
   inUse: 'Nouvelle tâche par défaut',
 
@@ -327,6 +372,15 @@ export const de = {
   presetCordisName: 'Erstellermodus',
   presetCordisDescription:
     'Passen Sie DSH durch Gespräche an. Lassen Sie den Agenten Plugins schreiben, die Funktionen oder Benutzeroberflächen hinzufügen, oder kombinieren Sie Tools und Eingabeaufforderungen, um Ihren eigenen Modus zu erstellen.',
+  presetAgentTeamRouterName: 'Agent-Team-Router',
+  presetAgentTeamRouterDescription:
+    'Verteilt Benutzeranfragen auf angehängte Rollensitzungen, teilt Aufgaben auf und fasst deren Antworten zusammen.',
+  presetAgentTeamDeveloperName: 'Agent-Team-Entwickler',
+  presetAgentTeamDeveloperDescription:
+    'Schreibt Code, ergänzt und führt Unit-Tests aus und verwaltet Git-Änderungen, nachdem die Tests bestanden sind.',
+  presetAgentTeamTesterName: 'Agent-Team-Tester',
+  presetAgentTeamTesterDescription:
+    'Übernimmt Bereitstellung, CI/CD und Integrationstests für abgeschlossene Änderungen.',
 
   inUse: 'Neuer Aufgabenstandard',
 
@@ -380,6 +434,15 @@ export const ru = {
   presetCordisName: 'Режим автора',
   presetCordisDescription:
     'Настройте DSH через разговор. Позвольте агенту писать плагины, которые добавляют функции или пользовательский интерфейс, или комбинируйте инструменты и подсказки для создания собственного режима.',
+  presetAgentTeamRouterName: 'Маршрутизатор команды агентов',
+  presetAgentTeamRouterDescription:
+    'Распределяет запросы пользователя между подключёнными ролевыми сессиями, делит задачи и объединяет ответы.',
+  presetAgentTeamDeveloperName: 'Разработчик команды агентов',
+  presetAgentTeamDeveloperDescription:
+    'Пишет код, добавляет и запускает модульные тесты, а после их прохождения управляет изменениями Git.',
+  presetAgentTeamTesterName: 'Тестировщик команды агентов',
+  presetAgentTeamTesterDescription:
+    'Отвечает за развёртывание, CI/CD и интеграционное тестирование завершённых изменений.',
 
   inUse: 'Новая задача по умолчанию',
 
@@ -433,6 +496,15 @@ export const pt = {
   presetCordisName: 'Modo criador',
   presetCordisDescription:
     'Personalize DSH por meio de conversa. Deixe o agente escrever plug-ins que adicionem recursos ou UI, ou combine ferramentas e prompts para criar seu próprio modo.',
+  presetAgentTeamRouterName: 'Roteador da equipe de agentes',
+  presetAgentTeamRouterDescription:
+    'Distribui pedidos do utilizador entre sessões de função associadas, divide tarefas e integra as respostas.',
+  presetAgentTeamDeveloperName: 'Programador da equipe de agentes',
+  presetAgentTeamDeveloperDescription:
+    'Escreve código, adiciona e executa testes unitários e gere alterações Git depois de os testes passarem.',
+  presetAgentTeamTesterName: 'Testador da equipe de agentes',
+  presetAgentTeamTesterDescription:
+    'Trata da implementação, CI/CD e testes de integração das alterações concluídas.',
 
   inUse: 'Novo padrão de tarefa',
 

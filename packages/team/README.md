@@ -1,15 +1,15 @@
 ---
-description: "The team package group: shared task coordination for subagent trees and its model-facing tools."
+description: "The team package group: shared tasks for subagent trees and router-led role groups."
 kind: "package-group"
 ---
 
-# team/ — shared task coordination
+# team/ — agent team coordination
 
 English | [中文](README.zh.md)
 
 ## Summary
 
-The Team packages let agents in a subagent tree share task ownership and dependencies. The service saves each root Session’s Team selection and task board. The tool plugin exposes task operations and collaboration guidance to the model. Subagent creation, discovery, messaging, and interruption remain in the subagent package family.
+The Team packages let agents in a subagent tree share task ownership and dependencies, and let a router Session coordinate manually created role Sessions. The service saves each root Session’s Team selection and task board, plus durable router-to-subordinate role associations. The tool plugin exposes task operations, role-group discovery and messaging, and relationship context to the model. Subagent creation, discovery, messaging, and interruption remain in the subagent package family.
 
 ## Table of Contents
 
@@ -24,13 +24,13 @@ The Team packages let agents in a subagent tree share task ownership and depende
 
 | Package | Role | ctx key |
 |---|---|---|
-| [`agent-team/`](agent-team/README.md) | Shared task board and saved Team mode for a subagent tree | `ctx.agentTeams` |
-| [`tool-agent-team/`](tool-agent-team/README.md) | Exposes shared task tools while Team mode is enabled | registers on `ctx.tools` |
+| [`agent-team/`](agent-team/README.md) | Shared task board, saved Team mode, and router-led role associations | `ctx.agentTeams`, `ctx.agentTeamRoles` |
+| [`tool-agent-team/`](tool-agent-team/README.md) | Exposes task tools and role-group discovery and messaging to eligible Agents | registers on `ctx.tools` |
 
 <a id="related-documentation"></a>
 ## Related documentation
 
-- [Agent Teams subsystem](../../docs/subsystems/agent-team.md) — task types, events, and the service API.
+- [Agent Teams subsystem](../../docs/subsystems/agent-team.md) — task and role-group types, events, and service APIs.
 - [Subagent packages](../subagent/README.md) — delegation, discovery, and communication.
 
 <a id="dev-note"></a>

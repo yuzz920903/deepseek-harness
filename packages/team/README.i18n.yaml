@@ -3,23 +3,23 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/team/README.md
 /:
-  en: 32c4d7fb4c878835
-  zh: bebbc0258e073de5
-/team-shared-task-coordination:
-  en: c6f107e7f0a4e608
-  zh: 50e050f544d40a68
-/team-shared-task-coordination/summary:
-  en: 1a0df7b4a75c6ca9
-  zh: 4358837e2480dd2c
-/team-shared-task-coordination/table-of-contents:
+  en: 34c86f6d5f64278c
+  zh: 09af8866f37267bc
+/team-agent-team-coordination:
+  en: 3ad806508837e0a5
+  zh: 700bacba18212b12
+/team-agent-team-coordination/summary:
+  en: 14a931914b5b614a
+  zh: 7b9e1fb26e582c2d
+/team-agent-team-coordination/table-of-contents:
   en: 1eb35b015a6c423f
   zh: 15dd54378ffc28a3
-/team-shared-task-coordination/packages:
-  en: a876290766595a19
-  zh: a195bfdea51815dc
-/team-shared-task-coordination/related-documentation:
-  en: fc27299b984fb355
-  zh: c471718c8c3892cc
-/team-shared-task-coordination/dev-note:
+/team-agent-team-coordination/packages:
+  en: 9c5e8df119006e44
+  zh: 2128331e454dbbbb
+/team-agent-team-coordination/related-documentation:
+  en: 4991a34f197464e6
+  zh: 87e949ec71f18bf5
+/team-agent-team-coordination/dev-note:
   en: b75c8458928b72b9
   zh: 60657cd9f013ebb4

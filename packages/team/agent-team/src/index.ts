@@ -1,4 +1,4 @@
-/** Shared task boards owned by subagent tree roots. */
+/** Shared task boards for subagent trees and router-led Agent Team role groups. */
 
 import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
@@ -10,6 +10,7 @@ import type {} from '@deepseek-ai/dsh-subagent'
 import { TeamError } from './error.ts'
 import { TeamJournal } from './journal.ts'
 import { teamProjectionDefinition, type TeamProjectionState } from './projection.ts'
+import { AgentTeamRoleService } from './role-team.ts'
 import { TeamTaskBoard } from './task-board.ts'
 import type { TeamTaskId } from './types.ts'
 import type {
@@ -22,6 +23,7 @@ import type {
 export type * from './types.ts'
 export { TeamId, TeamMessageId, TeamTaskId } from './types.ts'
 export { TeamError } from './error.ts'
+export { AgentTeamRoleService } from './role-team.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -69,6 +71,9 @@ export class TeamService extends TypertRemoteService {
     }
     this.maxTasks = positiveLimit('maxTasks', config.maxTasks ?? DEFAULT_MAX_TASKS)
     this.defaultEnabled = config.defaultEnabled ?? false
+    // The role-association service keeps its own Remote namespace and waits for
+    // domain storage; task-board callers keep working without that storage.
+    ctx.plugin(AgentTeamRoleService)
   }
 
   protected async [Service.init](): Promise<void> {

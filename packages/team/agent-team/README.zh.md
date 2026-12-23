@@ -1,5 +1,5 @@
 ---
-description: "在开启 Team 的 Session 中通过持久化共享任务板协调 subagent。"
+description: "通过持久化共享任务板与 router 领导的 Agent Team 角色群协调 subagent 和普通会话。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`dsh-agent-team` 为现有 subagent（子智能体）树添加持久化共享任务板。成员使用标准 subagent 工具发现和联系彼此。Team 提供比较并交换的任务归属更新。挂载 `dsh-tool-agent-team` 可提供任务工具。成员共享同一检出目录。
+`dsh-agent-team` 为现有 subagent（子智能体）树添加持久化共享任务板，并保存手动创建的角色会话之间的 router 与下属关联。subagent 成员使用标准 subagent 工具；角色会话通过 Team 工具发现其他角色会话，并向其 router 或直接下属发送消息。Team 提供比较并交换的任务归属更新。挂载 `dsh-tool-agent-team` 可提供任务工具。子代理树成员共享同一检出目录。
 
 ## 目录
 
@@ -76,6 +76,12 @@ kind: "package-reference"
 
 pending 和 in-progress 任务会提示与其他 in-progress 任务的写入范围重叠。completed 和 deleted 任务不再返回重叠警告。警告不会阻止操作。已删除任务保留在历史中，但从活动列表中消失。
 
+### 角色会话与 router
+
+使用 `agent-team-<role>` 预设创建的会话加入角色群。使用 `agent-team-router` 的会话可以拥有其他 Agent Team 角色预设的直接下属；每个下属最多有一个 router，router 本身不能作为下属挂载。[Web 挂载对话框](../../client/ui-agent-team/README.zh.md)或 `ctx.agentTeamRoles.assignSubordinate` 创建关联，`unassignSubordinate` 解除关联。`listAssignments` 向所有者 UI 返回全部关联。
+
+关联保存在 `agent_team_roles` 存储域中，因此重启后仍然存在，且不需要改写任一 Session 日志。每个普通 `agent-team-*` 会话都可以通过 `team_list_role_sessions` 列出其他角色会话；router 的运行时上下文列出每个直接下属的 Session id、角色、名称与创建关联时记录的能力描述，下属的运行时上下文显示其 router。`team_send_message` 只在 router 与其直接下属之间发送消息，下属在本轮结束时自动把最终助手答复送达 router。[工具包](../tool-agent-team/README.zh.md)负责面向模型的工具与上下文文案。
+
 ### 等待与中断
 
 标准 `wait_agent` 工具等待当前调用者的下一步收件箱，无需 Team 模式即可使用；参见 [subagent 控制工具](../../subagent/tool-subagent-control/README.zh.md#wait_agent)。任务变化和 Team 模式切换不会结束等待、添加收件箱输入或启动空闲 Agent。需要 Agent 处理更新时使用 `send_message`。
@@ -98,12 +104,13 @@ pending 和 in-progress 任务会提示与其他 in-progress 任务的写入范�
 
 ### 设计理念
 
-本服务建立在四项承诺之上：
+本服务建立在五项承诺之上：
 
 - **一棵树、一套身份。** subagent 运行时解析根并发现后代；Team 不维护第二套成员权限来源。
 - **持久日志、派生状态。** Lead 日志拥有任务和子级目录事实；每个目标 Agent 拥有已接受的消息。
 - **显式权限。** 每个服务方法都接收确切的 live 调用方 `Agent`；任务 owner 或 Lead 可以变更任务，只有 Lead 可以 reassign。
 - **超出上限时明确失败。** `maxTasks` 是经过校验的部署值，耗尽时报告类型化错误，而不是复用 id。
+- **角色关联保持普通会话。** `router` 领导的角色群使用独立存储域，不改变子代理任务板或 Session 日志。
 
 任务提交与 Agent 输入等待保持分离；[`wait_agent`](../../subagent/tool-subagent-control/README.zh.md#wait_agent) 仅等待调用者的收件箱。
 
@@ -112,6 +119,7 @@ pending 和 in-progress 任务会提示与其他 in-progress 任务的写入范�
 | 文件 | 职责 |
 |---|---|
 | [`src/index.ts`](src/index.ts) | 插件入口、配置校验和任务服务注册 |
+| [`src/role-team.ts`](src/role-team.ts) | 持久角色关联、角色群目录、角色上下文数据、普通会话消息与自动回报 |
 | [`src/task-board.ts`](src/task-board.ts) | 任务 CAS 命令、DAG 校验与派生视图 |
 | [`src/journal.ts`](src/journal.ts) | 串行化的 Lead 日志事务与提交通知 |
 | [`src/projection.ts`](src/projection.ts) | 回放保存的模式与任务记录，发布 `agentTeam` 客户端视图 |
@@ -149,7 +157,13 @@ Team 在激活前要求 `sessionPersistence` 可用。`Service.init` 等待 `age
 
 `agentTeam` 投影发布未删除任务视图，并在最后有效状态旁报告失败。历史名册与邮箱记录不会导致任务板投影失败。投影失败后，任务读取和修改均以 `TeamError` `TEAM_STATE_CORRUPT` 报错，不再追加任务事件。模式选择仍可保存并生效，包括关闭 Team；投影错误持续可见。无效模式载荷保留最后有效选择，并发布投影错误。[子系统参考](../../../docs/subsystems/agent-team.zh.md#web-projection)定义线上的类型。
 
-[Web UI](../../client/ui-agent-team/README.zh.md)仅展示任务。普通 subagent 导航负责成员列表；任务所有者标签显示所有者的完整名称，所有者没有名称时显示其 Session id。
+[Web UI](../../client/ui-agent-team/README.zh.md)展示任务，并在会话菜单中提供将角色会话挂载到 router 或解除关联的对话框。普通 subagent 导航负责成员列表；任务所有者标签显示所有者的完整名称，所有者没有名称时显示其 Session id。
+
+### 角色关联与投递
+
+`AgentTeamRoleService` 打开 `agent_team_roles` 域，并按下属 Session id 索引关联。只有当前预设解析为 `agent-team-` 的普通会话才能参与；router 校验、自关联和拒绝 router 作为下属都在持久化写入前完成。写入完成后发出 `agent-team/roles-changed`，观察者失败只记录日志，不会让已提交的关联报错。
+
+服务通过 `listRoleSessions()` 列出其他普通角色会话，包括每个成员的角色、名称、能力与已挂载的 router。它跟踪下属角色会话当前轮次的助手输出，并在轮次结束后以 `agent-message` 将最终文本或简短失败状态送达 router。它通过 Agent 注册表与预设注册表恢复冷会话，并合并并发的恢复请求。关联捕获的名称与能力文案是快照，因此冷会话的运行时上下文无需读取 Session。
 
 </details>
 
@@ -160,8 +174,9 @@ Team 在激活前要求 `sessionPersistence` 可用。`Service.init` 等待 `age
 
 当包级约定不够用时阅读以下页面。它们从共享子系统类型逐步进入工具表面、subagent 运行时与升级指南。
 
-- [Agent Teams 子系统](../../../docs/subsystems/agent-team.zh.md)——持久 Team 类型与 `ctx.agentTeams` 服务 API。
-- [tool-agent-team 包](../tool-agent-team/README.zh.md) — 任务工具和共享任务板策略。
+- [Agent Teams 子系统](../../../docs/subsystems/agent-team.zh.md)——持久 Team 类型与 `ctx.agentTeams`、`ctx.agentTeamRoles` 服务 API。
+- [tool-agent-team 包](../tool-agent-team/README.zh.md) — 任务工具、角色消息和共享任务板策略。
+- [Web Agent Team UI](../../client/ui-agent-team/README.zh.md)——手动 router 挂载与任务板。
 - [Subagent 运行时](../../subagent/subagent/README.zh.md)——teammate 使用的可继续子级、消息、中断与生命周期。
 - [升级指南](../../../docs/upgrade-guide/v0.2.1-rc.2/agent-team-subagents/guide.zh.md)——已移除的 Team 工具、服务方法与配置键的替代方式。
 
@@ -184,6 +199,20 @@ Team 在激活前要求 `sessionPersistence` 可用。`Service.init` 等待 `age
 
 任务记录保持在模型历史之外。任务结果追加在可复用请求前缀之后。
 
+### 角色团队上下文与回报
+
+#### 模型看到什么
+
+每个普通角色会话收到一条运行时上下文，说明其角色。router 还会看到每个直接下属的 Session id、角色、名称与能力，以及下属最终答复会自动送达的规则；下属会看到其 router 的 Session id、角色、名称与能力以及相同规则。`team_list_role_sessions` 返回其他普通角色会话及其角色、名称、能力与已挂载的 router。`team_send_message` 添加一条以发送方角色和 Session id 为前缀的文本消息；消息使用持久化的 `agent-message` relay source。已完成的下属轮次投递文本；非文本助手内容与空轮次不产生回报。
+
+#### Token 影响
+
+角色团队上下文随 router 的直接下属数量增长，并且只在直接下属集合变化时变化。`team_list_role_sessions` 仅在调用时增加结果。每条消息与自动回报只在接收方的下一次模型请求中加入自身文本。
+
+#### KV Cache 影响
+
+角色团队上下文是在可复用系统提示词与工具 schema 之后追加的运行时上下文快照；成员关系变化时追加一份替代快照。消息与回报追加到接收方历史，不改写此前前缀。
+
 ## 已知限制与延期工作
 
 <a id="known-limitations-and-deferred-work"></a>
@@ -200,6 +229,10 @@ Team 在激活前要求 `sessionPersistence` 可用。`Service.init` 等待 `age
 - **成员关系需要在线 Team 根**——中间创建者完成或释放后，成员保留 Team 身份；根缺失时不再属于活动 Team。
 - **不会自动释放 owner**——成员不活动、interrupt、进程退出与工作失败都不会释放任务 owner。
 - **历史排队消息保持未投递**——没有对应投递记录的 `team/message/queued` 记录仍可在 Lead 日志中读取，但不会有成员收到它们。
+- **角色群只有一层** — router 不能作为下属挂载；不支持嵌套路由。
+- **已挂载角色名称是快照** — 挂载后重命名会话不会刷新 router 运行时上下文中捕获的名称，直到重新创建关联；在线目录会读取可用的当前名称。
+- **自动回报仅限文本** — 非文本助手内容与空轮次不发送回报；失败、达到 token 上限或被阻止的轮次发送简短状态行。
+- **角色消息仅限普通会话** — subagent 与会话侧栏（side）会话不能被挂载，也不能通过 `team_send_message` 寻址。
 
 <a id="dev-note"></a>
 ### 开发备注

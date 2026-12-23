@@ -1,21 +1,45 @@
-/** Source-safe task-board browser registration. */
+/** Source-safe task-board and role-team browser registration. */
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-api-session-controller/client'
+import type {} from '@deepseek-ai/dsh-agent-preset-registry/types'
+import type { SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
+import type {} from '@deepseek-ai/dsh-api-remote-access/client'
 import type { SessionPanelActivityItem } from '@deepseek-ai/dsh-client-ui-session-panel/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
+import type {} from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import {
+  RoleTeamDialog,
+  type RoleTeamDialogInjected,
+  type RoleTeamDialogRequest,
+  type RoleTeamRouterOption,
+  type RoleTeamSubordinateOption,
+} from './RoleTeamDialog.tsx'
 import { TeamDisableConfirmation, type TeamDisableConfirmationInjected, type TeamDisableRequest } from './TeamDisableConfirmation.tsx'
 import { TeamModePane, TeamModeToggle, type TeamModePaneInjected } from './TeamModeToggle.tsx'
 import { TeamModelIcon } from './TeamModelIcon.tsx'
 import { teamActivities, TeamTaskContent } from './TeamBoard.tsx'
 import { TeamCommandRow } from './TeamCommandRow.tsx'
 import { en, ja, es, fr, de, ru, pt, NS, zh, type TeamKey } from './locales.ts'
+
+const ROLE_PRESET_PREFIX = 'agent-team-'
+const ROUTER_PRESET = `${ROLE_PRESET_PREFIX}router`
+
+function roleOfSessionPreset(preset: unknown): string | undefined {
+  if (typeof preset !== 'string' || !preset.startsWith(ROLE_PRESET_PREFIX)) return undefined
+  const role = preset.slice(ROLE_PRESET_PREFIX.length)
+  if (role === '') return undefined
+  return role
+}
+
+function errorMessage(reason: unknown): string {
+  return reason instanceof Error ? reason.message : String(reason)
+}
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
@@ -28,8 +52,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 export const inject = ['slots', 'locale']
 
 /**
- * Register the task-board dictionaries, team-mode controls, the shared-tasks
- * activity source, and its keyed expanded content slot.
+ * Register the task-board dictionaries, team-mode controls, shared-tasks
+ * activity source, keyed expanded content slot, and role-team Session controls.
  * @param ctx - Client Context carrying the injected locale and slot services.
  */
 export function registerAgentTeamUi(ctx: ClientContext): void {
@@ -110,4 +134,131 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
     key: 'shared-tasks',
     locale: NS,
   }, TeamTaskContent))
+  ctx.inject(['contextMenus', 'sessions', 'remote', 'remote.agentTeamRoles', 'remoteAccess'], (scope) => {
+    scope.remoteAccess.whenAccess('agentTeamRoles/listAssignments', function* () {
+      const roleRequest = createSnapshotStore<RoleTeamDialogRequest | null>(null)
+      yield () => { roleRequest.set(null) }
+      const notifyLoadFailed = (message: string): void => {
+        scope.contextMenus.notify(t('role.loadFailed', { message }), false)
+      }
+      const openAssignDialog = async (childId: SessionId): Promise<void> => {
+        try {
+          const response = await scope.remote.agentTeamRoles.listAssignments()
+          if (!response.ok) {
+            notifyLoadFailed(response.error.message)
+            return
+          }
+          const snapshot = scope.sessions.list.getSnapshot()
+          const child = snapshot.byId[childId]
+          const childRole = roleOfSessionPreset(child?.projectionValues?.agentPreset)
+          if (child === undefined || childRole === undefined || childRole === 'router') {
+            scope.contextMenus.notify(t('role.sessionNotFound'), false)
+            return
+          }
+          const assignments = response.value
+          const routers: RoleTeamRouterOption[] = []
+          for (const id of snapshot.ids) {
+            if (id === childId) continue
+            const row: SessionSummary | undefined = snapshot.byId[id]
+            if (row === undefined
+              || row.origin === 'subagent'
+              || row.origin === 'side'
+              || row.projectionValues?.agentPreset !== ROUTER_PRESET) continue
+            routers.push({
+              sessionId: row.id,
+              label: row.displayTitle,
+              subordinateCount: assignments.filter(item => item.leaderId === row.id).length,
+            })
+          }
+          const current = assignments.find(item => item.childId === childId)
+          roleRequest.set({
+            kind: 'assign',
+            childId,
+            childLabel: child.displayTitle,
+            childRole,
+            routers,
+            ...(current === undefined ? {} : { currentLeaderId: current.leaderId }),
+          })
+        } catch (reason: unknown) {
+          notifyLoadFailed(errorMessage(reason))
+        }
+      }
+      const openManageDialog = async (routerId: SessionId): Promise<void> => {
+        try {
+          const response = await scope.remote.agentTeamRoles.listAssignments()
+          if (!response.ok) {
+            notifyLoadFailed(response.error.message)
+            return
+          }
+          const snapshot = scope.sessions.list.getSnapshot()
+          const router = snapshot.byId[routerId]
+          if (router === undefined || roleOfSessionPreset(router.projectionValues?.agentPreset) !== 'router') {
+            scope.contextMenus.notify(t('role.sessionNotFound'), false)
+            return
+          }
+          const subordinates: RoleTeamSubordinateOption[] = []
+          for (const item of response.value) {
+            if (item.leaderId !== routerId) continue
+            const row = snapshot.byId[item.childId]
+            subordinates.push({
+              sessionId: item.childId,
+              label: row?.displayTitle ?? item.childLabel,
+              role: roleOfSessionPreset(row?.projectionValues?.agentPreset) ?? item.childRole,
+            })
+          }
+          roleRequest.set({
+            kind: 'manage',
+            routerId,
+            routerLabel: router.displayTitle,
+            subordinates,
+          })
+        } catch (reason: unknown) {
+          notifyLoadFailed(errorMessage(reason))
+        }
+      }
+      yield scope.contextMenus.register({
+        id: 'session.agentTeamRole',
+        target: 'session',
+        order: 350,
+        observe: () => [scope.sessions.list, ctx.locale],
+        resolve: (target) => {
+          const summary = scope.sessions.list.getSnapshot().byId[target.sessionId]
+          if (summary === undefined || summary.origin === 'subagent' || summary.origin === 'side') return []
+          const role = roleOfSessionPreset(summary.projectionValues?.agentPreset)
+          if (role === undefined) return []
+          if (role === 'router') {
+            return [{
+              id: 'manage-role-team',
+              label: t('role.manage'),
+              run: () => openManageDialog(target.sessionId),
+            }]
+          }
+          return [{
+            id: 'assign-role-router',
+            label: t('role.assign'),
+            run: () => openAssignDialog(target.sessionId),
+          }]
+        },
+      })
+      yield scope.slots.inject('shell.overlay', () => scope.slots.register({
+        name: 'shell.overlay',
+        id: 'agent-team.roles',
+        locale: NS,
+        inject: (): RoleTeamDialogInjected => ({
+          hooks: { roleTeamRequest: roleRequest },
+          close: () => { roleRequest.set(null) },
+          assign: async (childId, routerId) => {
+            const response = await scope.remote.agentTeamRoles.assignSubordinate(routerId, childId)
+            if (response.ok) return null
+            return response.error.message
+          },
+          unassign: async (childId) => {
+            const response = await scope.remote.agentTeamRoles.unassignSubordinate(childId)
+            if (response.ok) return null
+            return response.error.message
+          },
+        }),
+      }, RoleTeamDialog))
+    })
+  })
 }

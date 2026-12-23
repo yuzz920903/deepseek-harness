@@ -19,7 +19,7 @@ import css from './AgentPresetSeat.module.css'
 /** Registration-side business face for the hero chip and the composer chip. */
 export interface AgentPresetSeatInjected {
   hooks: {
-    /** Shared Developer tools preference; off hides the PTC and Minimal menu choices. */
+    /** Shared Developer tools preference; off hides presets that require Coding Tools. */
     developerTools: ObservableSnapshot<boolean>
     /** Seat snapshot bound by the renderer as useAgentPresetSeat. */
     agentPresetSeat: SnapshotStore<AgentPresetSeatState>

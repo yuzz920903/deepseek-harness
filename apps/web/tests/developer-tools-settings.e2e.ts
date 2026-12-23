@@ -1,4 +1,4 @@
-/** Coding Tools persist while Standard, Creator, and custom presets remain selectable when disabled. */
+/** Coding Tools persist while non-development presets remain selectable when disabled. */
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type {} from '@deepseek-ai/dsh-api-session-controller'
@@ -7,7 +7,7 @@ import { expect, it, onTestFinished } from 'vitest'
 import { launchWebScaffold, watchConsole } from './scaffold.ts'
 import { connectFreshWorkspace, openSettings, newEnglishPage } from './support.ts'
 
-it('persists Coding Tools and limits the built-in PTC and Minimal choices in sessions and Settings', async () => {
+it('persists Coding Tools and limits the built-in development-oriented choices in sessions and Settings', async () => {
   const scaffold = await launchWebScaffold({
     agentPresets: { default: 'standard', definitions: [{ id: 'custom', name: 'Custom mode', plugins: [] }] },
   })
@@ -39,7 +39,17 @@ it('persists Coding Tools and limits the built-in PTC and Minimal choices in ses
   await settings.getByRole('button', { name: 'Set as new task default: Custom mode', exact: true }).click()
   await settings.getByRole('button', { name: 'New task default: Custom mode', exact: true }).waitFor()
   await scaffold.ctx.settings.update('ui-settings', { enabled: true })
-  await expect.poll(visiblePresets).toEqual(['standard', 'chat', 'ptc', 'minimal', 'cordis', 'custom'])
+  await expect.poll(visiblePresets).toEqual([
+    'standard',
+    'chat',
+    'ptc',
+    'minimal',
+    'cordis',
+    'agent-team-router',
+    'agent-team-developer',
+    'agent-team-tester',
+    'custom',
+  ])
   expect((await scaffold.ctx.agentPresets.remoteExportList()).presets.find(preset => preset.isDefault)?.id).toBe('custom')
   await settings.getByRole('button', { name: 'Set as new task default: Minimal mode', exact: true }).click()
   await settings.getByRole('button', { name: 'New task default: Minimal mode', exact: true }).waitFor()
@@ -65,7 +75,7 @@ it('persists Coding Tools and limits the built-in PTC and Minimal choices in ses
   await scaffold.ctx.settings.update('ui-settings', { enabled: true })
   await menu.waitFor({ state: 'detached' })
   await page.getByRole('button', { name: 'Creator mode', exact: true }).click()
-  await expect.poll(() => menu.getByRole('menuitem').count()).toBe(6)
+  await expect.poll(() => menu.getByRole('menuitem').count()).toBe(9)
   expect(await menu.getByRole('menuitem', { name: /^PTC mode/ }).count()).toBe(1)
   expect(await menu.getByRole('menuitem', { name: /^Minimal mode/ }).count()).toBe(1)
   expect(await livePresets()).toEqual(['cordis'])

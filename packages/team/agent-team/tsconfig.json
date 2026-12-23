@@ -15,8 +15,13 @@
     { "path": "../../core/session" },
     { "path": "../../core/session-store" },
     { "path": "../../core/agent" },
+    { "path": "../../core/agent-default-model" },
+    { "path": "../../preset/agent-preset-registry" },
     { "path": "../../subagent/subagent" },
     { "path": "../../session/session-persistence" },
-    { "path": "../../session/session-projection" }
+    { "path": "../../session/session-projection" },
+    { "path": "../../session-query/session-query" },
+    { "path": "../../session/session-title" },
+    { "path": "../../storage/storage-domain" }
   ]
 }

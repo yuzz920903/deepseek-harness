@@ -15,6 +15,7 @@
     { "path": "../../core/session" },
     { "path": "../../core/system-prompt" },
     { "path": "../../core/tools" },
+    { "path": "../../preset/agent-preset-registry" },
     { "path": "../../subagent/subagent" },
     { "path": "../agent-team" }
   ]

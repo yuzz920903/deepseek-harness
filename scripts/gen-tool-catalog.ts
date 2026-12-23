@@ -12,10 +12,7 @@ import { Context, Service } from '@deepseek-ai/cordis'
 import LlmRuntime from '@deepseek-ai/dsh-llm'
 import type { ToolSchema } from '@deepseek-ai/dsh-llm'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
-import type { Agent } from '@deepseek-ai/dsh-agent'
 import type OfficeKit from '@deepseek-ai/dsh-office-kit'
-import { createScope } from '@deepseek-ai/dsh-scope'
-import { type Session, type SessionId } from '@deepseek-ai/dsh-session'
 import SessionStore from '@deepseek-ai/dsh-session-store'
 import SessionPersistence from '@deepseek-ai/dsh-session-persistence'
 import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
@@ -96,8 +93,6 @@ import * as ToolSubagentOar from '@deepseek-ai/dsh-experimental-tool-subagent-oa
 import * as ToolWeb from '@deepseek-ai/dsh-tool-web'
 import * as ToolWorkspaceDependencies from '@deepseek-ai/dsh-tool-workspace-dependencies'
 import { githubSlug } from './verify-md-links.ts'
-import { brandString } from '@deepseek-ai/dsh-brand'
-import { registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 
 /** Attachment seam marker that makes the attachments-conditional `read_image` schema harvestable. */
 class CatalogAttachmentStore extends AttachmentStore {
@@ -165,9 +160,6 @@ function registerCatalogSubagentProvider(ctx: Context, name: string): void {
   ctx.subagents.registerProvider(provider)
 }
 
-/** Minted child-scope keys for packages whose tools are never global. */
-const catalogChildScopes = new WeakMap<Context, Agent>()
-
 /**
  * Tool package plus its hand-maintained boot recipe. The caller mounts the
  * prompt, directory services, and registry; each recipe supplies only package-specific seams and
@@ -193,8 +185,6 @@ export interface ToolPackage {
   /** Plug the injected seams + the tool plugin onto a context that already
    * carries `systemPrompt` + `tools`. */
   mount: (ctx: Context) => Promise<void>
-  /** Agent-like scope key whose tool view is catalogued instead of the global view. */
-  scope?: (ctx: Context) => Agent
   /** Select a PTC root, whose program entry the catalog lists, when harvesting the PTC package. */
   root?: 'ptc'
   /**
@@ -690,50 +680,26 @@ const TOOL_PACKAGES: ToolPackage[] = [
   {
     pkg: '@deepseek-ai/dsh-tool-agent-team',
     dir: 'tool-agent-team',
-    source: 'packages/team/tool-agent-team/src/index.ts',
-    requires: ['ctx.tools', 'ctx.systemPrompt', 'ctx.agentTeams', 'ctx.subagents', 'an exact live Team member Agent'],
-    writes: ['tool/call', 'team/task', 'tool/result'],
+    source: {
+      team_task_create: 'packages/team/tool-agent-team/src/index.ts',
+      team_task_list: 'packages/team/tool-agent-team/src/index.ts',
+      team_task_get: 'packages/team/tool-agent-team/src/index.ts',
+      team_task_update: 'packages/team/tool-agent-team/src/index.ts',
+      team_list_role_sessions: 'packages/team/tool-agent-team/src/role-tools.ts',
+      team_send_message: 'packages/team/tool-agent-team/src/role-tools.ts',
+    },
+    requires: ['ctx.tools', 'ctx.systemPrompt', 'ctx.agentTeams', 'ctx.subagents', 'ctx.agentTeamRoles (role discovery and messaging)', 'a calling Agent'],
+    writes: ['tool/call', 'team/task', 'agent/inbox/spliced in the recipient', 'tool/result'],
     async mount(ctx) {
       await ctx.plugin(AgentRegistry)
       await ctx.plugin(SessionStore)
       await ctx.plugin(SubagentRuntime)
-      // The provider has no persistence backend mounted yet: this data stays in memory and owns no handle.
-      const data = await ctx.sessionData.create(brandString<SessionId>('tool-catalog-team-lead'))
-      let session: Session
-      try {
-        session = ctx.sessions.prepare(data, { mode: 'create' })
-        await data.flush()
-        ctx.effect(function* () {
-          yield ctx.sessions.enter(session)
-          ctx.sessions.announce(session)
-        }, 'gen-tool-catalog.team-lead')
-      } catch (error: unknown) {
-        await data.close().catch((closeError: unknown) => {
-          // The failed publication is the actionable cause; a failing close of the same data does not replace it.
-          ctx.logger.warn(`gen-tool-catalog: closing tool-catalog-team-lead data failed: ${String(closeError)}`)
-        })
-        throw error
-      }
       await ctx.plugin(CatalogSessionPersistence)
       await ctx.plugin(TeamService)
-      let agent!: Agent
-      await ctx.plugin(Object.assign(async (inner: Context) => {
-        agent = {
-          id: session.id,
-          session,
-          options: {},
-          status: 'idle',
-        } as unknown as Agent
-        Object.assign(agent, { ctx: createScope(inner, agent).ctx })
-        await registerTestAgent(inner, agent)
-      }, { inject: ['tools', 'systemPrompt', 'agents', 'agentTeams'] }))
-      await ctx.agentTeams.setEnabled(agent, true)
       await ctx.plugin(ToolTeam)
-      catalogChildScopes.set(ctx, agent)
     },
-    scope: ctx => catalogChildScopes.get(ctx) as Agent,
     note:
-      'Four task-board tools share the subagent tree’s root Session. Enabling Team mode on the root Session adds task-board guidance alongside standard subagent delegation and control tools. Standard subagent controls provide required identity independently of Team mode; their result report instruction appears only while Team mode is off.',
+      'Four task-board tools share the subagent tree’s root Session when Team mode is enabled. Every ordinary `agent-team-*` role Session receives `team_list_role_sessions`; role Sessions attached to a router or with direct subordinates also receive `team_send_message`. Unassigned role Sessions cannot send role messages, and non-role Sessions receive none of these role tools.',
   },
   {
     pkg: '@deepseek-ai/dsh-tool-todo',
@@ -884,8 +850,7 @@ export async function collectToolCatalog(packages: ToolPackage[] = TOOL_PACKAGES
       const root = entry.root === 'ptc' ? new PtcToolRegistry(ctx, { name: RUN_CODE_NAME }) : new NativeToolRegistry()
       ctx.tools.setRoot(root)
       await entry.mount(ctx)
-      const scope = entry.scope?.(ctx)
-      const schemas = [...new Map([...ctx.tools.getAll(scope), ...root.getAll(scope)]
+      const schemas = [...new Map([...ctx.tools.getAll(), ...root.getAll()]
         .map(definition => projectToolSchema(definition, true))
         .map(schema => [schema.name, schema])).values()]
         .sort((a, b) => a.name.localeCompare(b.name))

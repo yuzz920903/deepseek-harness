@@ -1,5 +1,5 @@
 ---
-description: "SDK profile：Agent 挂载 Web 应用随发行版交付的 agent preset，SDK 客户端由此运行 Standard、Chat、PTC、Minimal 或 Creator 组合，子配置项与 Web 应用相同。"
+description: "SDK profile：Agent 挂载 Web 应用随发行版交付的 agent preset，SDK 客户端由此运行 Standard、Chat、PTC、Minimal、Creator 或 Agent Team 组合，子配置项与 Web 应用相同。"
 kind: "package-bundle"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-当 SDK 客户端需要按 Web 应用的 agent preset 组合 Agent 时，请使用 `dsh --profile sdk-preset`。该 profile 把本 bundle 叠在 `dsh-base` 和 `dsh-sdk-app` 之上：关闭 preset 已声明的宿主配置项，启用 preset registry，并带上 Web bundle 交付的五个声明（`standard`、`chat`、`ptc`、`minimal`、`cordis`）。每个新 Session 挂载 registry 的默认 preset；启动 patch 没有另选时为 `standard`。配置实时重载与 Web 应用一样开启。`sdk` profile 保持不变，仍在宿主上组合它的 Agent。
+当 SDK 客户端需要按 Web 应用的 agent preset 组合 Agent 时，请使用 `dsh --profile sdk-preset`。该 profile 把本 bundle 叠在 `dsh-base` 和 `dsh-sdk-app` 之上：关闭 preset 已声明的宿主配置项，启用 preset registry，并带上 Web bundle 交付的八个声明（`standard`、`chat`、`ptc`、`minimal`、`cordis`、`agent-team-router`、`agent-team-developer`、`agent-team-tester`）。每个新 Session 挂载 registry 的默认 preset；启动 patch 没有另选时为 `standard`。配置实时重载与 Web 应用一样开启。`sdk` profile 保持不变，仍在宿主上组合它的 Agent。
 
 ## 目录
 
@@ -105,7 +105,7 @@ bundle 只能列出自己包内的 patch 文件，所以 `presets/` 下的文件
 
 #### Token 影响
 
-取决于所选 preset：`standard` 和 `cordis` 发送完整的工具列表，`ptc` 发送 `run_code` 和生成的工具 SDK 段落，`chat` 和 `minimal` 发送完整 persona 和各自的少量工具。即便 Host 增加了其他工具，[聊天预设](../web-app/README.zh.md#use-this-package)也将 SDK Agent 可调用的工具限制为相同的网页工具。
+取决于所选 preset：`standard` 和 `cordis` 发送完整的工具列表，`ptc` 发送 `run_code` 和生成的工具 SDK 段落，`chat` 和 `minimal` 发送完整 persona 和各自的少量工具，三个 `agent-team-*` 预设发送各自的角色工具与运行时角色上下文。即便 Host 增加了其他工具，[聊天预设](../web-app/README.zh.md#use-this-package)也将 SDK Agent 可调用的工具限制为相同的网页工具。
 
 #### KV Cache 影响
 
