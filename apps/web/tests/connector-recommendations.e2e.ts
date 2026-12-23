@@ -91,7 +91,7 @@ describe('official connector recommendation for a task that needs the app', () =
     const settled = scaffold.whenTurnSettled()
     const prompts = fixtureUserPrompts(await readFile(fixture, 'utf8'))
     await input.fill(prompts[0]!)
-    await input.press('Enter')
+    await input.press('ControlOrMeta+Enter')
     await settled
     const card = page.locator('[data-turn-tail] [data-action-card][data-action="enable_official_plugin"]')
     await card.waitFor({ state: 'visible' })

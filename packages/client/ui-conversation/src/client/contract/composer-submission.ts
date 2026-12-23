@@ -8,7 +8,7 @@ export type { BusyEnterBehavior } from '../../submission-settings.ts'
 export type InputSubmitMode = BusyEnterBehavior
 
 /** Keyboard gesture whose delivery mode the submission policy resolves. */
-export type ComposerSubmitGesture = 'enter' | 'accelerated'
+export type ComposerSubmitGesture = 'primary' | 'alternate'
 
 /** Session facts captured when a message submission starts, before asynchronous command arbitration. */
 export interface MessageSubmissionState {

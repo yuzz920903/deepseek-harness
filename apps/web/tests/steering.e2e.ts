@@ -122,17 +122,18 @@ describe('web e2e: mid-turn steering lands durably and visibly', () => {
     const settled = scaffold.whenTurnSettled(MODE === 'record' ? 180_000 : 30_000)
     await page.locator('[data-composer-input][contenteditable="true"]').first().waitFor({ timeout: 10_000 })
     await input.fill(PROMPT)
-    await input.press('Enter')
+    await input.press('ControlOrMeta+Enter')
     await expect.poll(
       () => sessionEvents.some(event => event.type === 'request/context'),
       { timeout: 10_000 },
     ).toBe(true)
 
-    // Enter remains the Queue gesture. In this live window the row action
-    // atomically moves this exact occurrence into the current turn's steering outbox.
+    // Ctrl/Cmd+Enter remains the Queue gesture. In this live window the row
+    // action atomically moves this exact occurrence into the current turn's
+    // steering outbox.
     await page.locator('[data-composer-input][contenteditable="true"]').first().waitFor({ timeout: 10_000 })
     await input.fill(STEER)
-    await input.press('Enter')
+    await input.press('ControlOrMeta+Enter')
     const queuedRow = page.getByRole('listitem').filter({ hasText: STEER })
     await queuedRow.waitFor({ timeout: 10_000 })
     const steerButton = queuedRow.getByRole('button', { name: 'Steer queued message' })
@@ -299,11 +300,11 @@ describe.skipIf(MODE === 'record')('web e2e: retained steering and a post-stop m
     onTestFailed(() => saveFailureShot(page, 'web-e2e-trajectory-input-order'))
     const input = page.locator('[data-composer-input][contenteditable="true"]').first()
     await input.fill(PROMPT)
-    await input.press('Enter')
+    await input.press('ControlOrMeta+Enter')
     await questionStarted.promise
     await expect.poll(() => requestInputs.length, { timeout: 10_000 }).toBe(1)
     await input.fill(STEER)
-    await input.press('Meta+Enter')
+    await input.press('Shift+Enter')
     await page.locator('[data-pending-steering]').filter({ hasText: STEER }).waitFor({ timeout: 10_000 })
     await page.getByRole('button', { name: 'Stop generating', exact: true }).click()
     await expect.poll(() => firstRequestSignal?.aborted).toBe(true)
@@ -319,7 +320,7 @@ describe.skipIf(MODE === 'record')('web e2e: retained steering and a post-stop m
       async execute() { return null },
     }))
     await input.fill(FOLLOWUP)
-    await input.press('Enter')
+    await input.press('ControlOrMeta+Enter')
     await expect.poll(() => sessionEvents.filter(event => event.type === 'turn/end').length, { timeout: 10_000 }).toBe(2)
     const first = claimedMessages(sessionEvents, STEER)
     const second = claimedMessages(sessionEvents, FOLLOWUP)
@@ -413,7 +414,7 @@ describe.each(['reconnect', 'delayed-inbox'] as const)('web e2e: composer shortc
     await scaffold?.close()
   })
 
-  it.skipIf(MODE === 'record')('uses Cmd+Enter without creating a Queue row', async () => {
+  it.skipIf(MODE === 'record')('uses Shift+Enter without creating a Queue row', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-composer-steering'))
     expect(fixtureUserPrompts(await readFile(FIXTURE, 'utf8'))).toEqual([PROMPT, STEER])
     const input = page.locator('[data-composer-input]').first()
@@ -421,13 +422,13 @@ describe.each(['reconnect', 'delayed-inbox'] as const)('web e2e: composer shortc
     const settled = scaffold.whenTurnSettled(30_000)
     await page.locator('[data-composer-input][contenteditable="true"]').first().waitFor({ timeout: 10_000 })
     await input.fill(PROMPT)
-    await input.press('Enter')
+    await input.press('ControlOrMeta+Enter')
     await page.getByRole('button', { name: 'Stop generating' }).waitFor({ timeout: 10_000 })
     await expect.poll(() => sessionEvents.some(event => event.type === 'request/context'), { timeout: 10_000 }).toBe(true)
 
     await page.locator('[data-composer-input][contenteditable="true"]').first().waitFor({ timeout: 10_000 })
     await input.fill(STEER)
-    await input.press('Meta+Enter')
+    await input.press('Shift+Enter')
     await expect.poll(() => input.textContent(), { timeout: 5_000 }).toBe('')
     expect(await page.locator('[data-queue-dock]').count()).toBe(0)
 
@@ -511,7 +512,7 @@ describe('web e2e: composer shortcut follows the swapped busy behavior', () => {
     await scaffold?.close()
   })
 
-  it.skipIf(MODE === 'record')('queues Cmd+Enter when plain Enter is configured to Steer', async () => {
+  it.skipIf(MODE === 'record')('queues Shift+Enter when Ctrl/Cmd+Enter is configured to Steer', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-composer-swapped-shortcut'))
     await openSettings(page, 'en')
     const dialog = page.getByRole('dialog', { name: 'Settings' })
@@ -524,13 +525,13 @@ describe('web e2e: composer shortcut follows the swapped busy behavior', () => {
     const settled = scaffold.whenTurnSettled(30_000)
     await page.locator('[data-composer-input][contenteditable="true"]').first().waitFor({ timeout: 10_000 })
     await input.fill(PROMPT)
-    await input.press('Enter')
+    await input.press('ControlOrMeta+Enter')
     await page.getByRole('button', { name: 'Stop generating' }).waitFor({ timeout: 10_000 })
 
-    const queuedText = 'Queued by the complementary Cmd+Enter shortcut.'
+    const queuedText = 'Queued by the complementary Shift+Enter shortcut.'
     await page.locator('[data-composer-input][contenteditable="true"]').first().waitFor({ timeout: 10_000 })
     await input.fill(queuedText)
-    await input.press('Meta+Enter')
+    await input.press('Shift+Enter')
     const queuedRow = page.locator('[data-queue-dock]').getByRole('listitem').filter({ hasText: queuedText })
     await queuedRow.getByText(queuedText, { exact: true }).waitFor({ timeout: 10_000 })
     expect(await page.locator('[data-pending-steering]').filter({ hasText: queuedText }).count()).toBe(0)
@@ -549,7 +550,7 @@ describe('web e2e: composer shortcut follows the swapped busy behavior', () => {
   }, 90_000)
 })
 
-describe('web e2e: empty-draft Cmd+Enter steers the whole queue', () => {
+describe('web e2e: empty-draft Shift+Enter steers the whole queue', () => {
   const releaseReplay = Promise.withResolvers<undefined>()
   const releaseQuestion = Promise.withResolvers<undefined>()
   let disposeReplayBarrier: (() => void) | undefined
@@ -600,7 +601,7 @@ describe('web e2e: empty-draft Cmd+Enter steers the whole queue', () => {
     }
   })
 
-  it.skipIf(MODE === 'record')('queues two messages, then flushes both with an empty-draft Cmd+Enter', async () => {
+  it.skipIf(MODE === 'record')('queues two messages, then flushes both with an empty-draft Shift+Enter', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-steer-all'))
     const input = page.locator('[data-composer-input]').first()
     await input.waitFor({ timeout: 10_000 })
@@ -609,17 +610,17 @@ describe('web e2e: empty-draft Cmd+Enter steers the whole queue', () => {
     // question-composer takeover cannot race queue publication or the shortcut.
     await page.locator('[data-composer-input][contenteditable="true"]').first().waitFor({ timeout: 10_000 })
     await input.fill(PROMPT)
-    await input.press('Enter')
-    // The turn must report busy before the next two sends: Enter's queue gesture
-    // resolved against a not-yet-running agent admits the message into the turn
-    // instead of publishing a Queue row.
+    await input.press('ControlOrMeta+Enter')
+    // The turn must report busy before the next two sends: Ctrl/Cmd+Enter's queue
+    // gesture resolved against a not-yet-running agent admits the message into
+    // the turn instead of publishing a Queue row.
     await page.getByRole('button', { name: 'Stop generating' }).waitFor({ timeout: 10_000 })
     await page.locator('[data-composer-input][contenteditable="true"]').first().waitFor({ timeout: 10_000 })
     await input.fill(STEER_ONE)
-    await input.press('Enter')
+    await input.press('ControlOrMeta+Enter')
     await page.locator('[data-composer-input][contenteditable="true"]').first().waitFor({ timeout: 10_000 })
     await input.fill(STEER_TWO)
-    await input.press('Enter')
+    await input.press('ControlOrMeta+Enter')
     const dock = page.locator('[data-queue-dock]')
     // Both messages queued: the two-row dock is collapsed, so it renders the
     // count header and no rows. Expand it through the header, then assert each
@@ -639,12 +640,12 @@ describe('web e2e: empty-draft Cmd+Enter steers the whole queue', () => {
       () => dock.getByRole('button', { name: 'Steer queued message', disabled: false }).count(),
       { timeout: 10_000 },
     ).toBe(2)
-    await page.getByRole('textbox', { name: 'Cmd/Ctrl+Enter steers all queued messages', exact: true })
+    await page.getByRole('textbox', { name: 'Shift+Enter steers all queued messages', exact: true })
       .waitFor({ timeout: 10_000 })
 
-    // Empty draft + Cmd+Enter: both queued rows steer in FIFO order, the dock
+    // Empty draft + Shift+Enter: both queued rows steer in FIFO order, the dock
     // empties, and the pending steering renders at the conversation tail.
-    await input.press('Meta+Enter')
+    await input.press('Shift+Enter')
     await expect.poll(
       () => page.locator('[data-pending-steering]').filter({ hasText: /BANANA|ORANGE/ }).count(),
       { timeout: 10_000 },

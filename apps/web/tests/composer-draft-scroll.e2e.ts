@@ -97,7 +97,7 @@ async function typeDraft(page: Page, rows: readonly string[]): Promise<void> {
   await page.keyboard.press('ControlOrMeta+KeyA')
   await page.keyboard.press('Delete')
   for (const [index, row] of rows.entries()) {
-    if (index > 0) await page.keyboard.press('Shift+Enter')
+    if (index > 0) await page.keyboard.press('Enter')
     if (row !== '') await page.keyboard.insertText(row)
   }
 }

@@ -689,7 +689,7 @@ export interface ComposerBarInjected {
     /** Readable sequence while the fixed Stop command is registered. */
     stopShortcut: ObservableSnapshot<readonly string[]>
     /**
-     * Live busy-state submission preference: the delivery mode plain Enter
+     * Live busy-state submission preference: the delivery mode Ctrl/Cmd+Enter
      * and the primary Send button use while the addressed agent is busy.
      */
     busyEnter: ObservableSnapshot<BusyEnterBehavior>

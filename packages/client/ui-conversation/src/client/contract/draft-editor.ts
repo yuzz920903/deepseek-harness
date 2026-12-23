@@ -78,11 +78,14 @@ export interface ComposerKeyboard {
   readonly snapshot: InputState
   /** The shell-owned Lexical editor the composer binds its contenteditable to. */
   readonly editor: LexicalEditor
-  /** Submit with an explicit delivery mode resolved by the submission policy (Enter gestures and the primary Send button). */
+  /**
+   * Submit with an explicit delivery mode resolved by the submission policy
+   * (Ctrl/Cmd+Enter and Shift+Enter gestures plus the primary Send button).
+   */
   submit(mode: InputSubmitMode, source?: 'click' | 'enter'): void
   /**
    * Steer every still-pending queued message into the running turn (the
-   * empty-draft accelerated-Enter gesture; the queue dock's per-row steer
+   * empty-draft Shift+Enter gesture; the queue dock's per-row steer
    * button is the same operation applied to the whole queue).
    */
   steerQueue(): void

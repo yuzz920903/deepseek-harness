@@ -58,7 +58,7 @@ it.skipIf(mode === 'record')('shows standard CUA programs and their recorded sou
   const settled = scaffold.whenTurnSettled()
   const input = page.locator('[data-composer-input]').first()
   await input.fill(prompt)
-  await input.press('Enter')
+  await input.press('ControlOrMeta+Enter')
   await settled
   const results = events.filter(event => event.type === 'tool/result')
   expect(results).toHaveLength(2)

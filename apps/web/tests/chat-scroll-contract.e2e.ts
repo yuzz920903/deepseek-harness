@@ -1431,7 +1431,7 @@ describe('web e2e: long Chat scroll contract', () => {
       try {
         const input = page.locator('[data-composer-input][contenteditable="true"]').last()
         await input.fill('Continue the conversation while the access mode menu is open.')
-        await input.press('Enter')
+        await input.press('ControlOrMeta+Enter')
         await page.getByText('ACCESS_MENU_INITIAL', { exact: true }).waitFor({ state: 'attached' })
         await expectBottom(page)
         const trigger = page.getByRole('button', { name: /^Access mode, current:/ })

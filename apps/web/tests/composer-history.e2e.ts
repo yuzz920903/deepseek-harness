@@ -52,7 +52,7 @@ it.skipIf(webSnapshotMode() === 'record')('recalls loaded prompts with the arrow
   for (const [index, prompt] of PROMPTS.entries()) {
     const settled = scaffold.whenTurnSettled(30_000)
     await composer.fill(prompt)
-    await composer.press('Enter')
+    await composer.press('ControlOrMeta+Enter')
     await page.getByText(`Reply ${String(index + 1)}`, { exact: true }).waitFor({ timeout: 15_000 })
     await settled
     await expect.poll(() => composer.textContent(), { timeout: 10_000 }).toBe('')

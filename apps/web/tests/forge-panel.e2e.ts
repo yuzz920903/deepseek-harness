@@ -836,7 +836,7 @@ async function sendPrompt(page: Page, scaffold: WebScaffold): Promise<{ readonly
   const settled = scaffold.whenTurnSettled()
   const composer = page.locator('[data-composer-input]').first()
   await writeComposerDraft(page, composer, prompt)
-  await composer.press('Enter')
+  await composer.press('ControlOrMeta+Enter')
   return { prompt, settled }
 }
 
@@ -1744,7 +1744,7 @@ it.skipIf(MODE === 'record')('starts a Session in a worktree before its first me
   const composer = page.locator('[data-composer-input]').first()
   await writeComposerDraft(page, composer, FOLLOW_UP)
   const accepted = page.waitForResponse('**/api/session/prompt')
-  await composer.press('Enter')
+  await composer.press('ControlOrMeta+Enter')
   const envelope = await (await accepted).json() as { readonly result: unknown }
   expect(envelope.result).toMatchObject({ ok: true })
   const missing = page.locator('[data-forge-missing]')
@@ -1970,7 +1970,7 @@ it.skipIf(MODE === 'record')('shows the local changes of the Session by scope an
   await page.getByRole('alert').filter({ hasText: '已移除' }).getByRole('button', { name: '撤销', exact: true }).click()
   await extra.locator('[data-forge-review-thread="agent"]').getByText('请检查这项修改', { exact: true }).waitFor()
   const reviewed = scaffold.whenTurnSettled()
-  await page.locator('[data-composer-input]').first().press('Enter')
+  await page.locator('[data-composer-input]').first().press('ControlOrMeta+Enter')
   await reviewed
   await page.getByText(FOLLOW_UP_REPLY, { exact: true }).waitFor()
   const comments = (await readPersistedEvents(scaffold, sessionId)).flatMap(event => event.type === 'user/message'
@@ -3278,7 +3278,7 @@ it.skipIf(MODE === 'record')('overlays the review threads of a change request an
   await onLine.getByRole('button', { name: '添加到输入框', exact: true }).click()
   await page.locator('[data-composer-input]').first().getByText('panel.ts R2', { exact: true }).first().waitFor()
   const sent = scaffold.whenTurnSettled()
-  await page.locator('[data-composer-input]').first().press('Enter')
+  await page.locator('[data-composer-input]').first().press('ControlOrMeta+Enter')
   await sent
   await page.getByText(FOLLOW_UP_REPLY, { exact: true }).waitFor()
   // The quoted thread reaches the model only inside the ordinary logged user message.

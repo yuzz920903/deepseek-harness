@@ -46,7 +46,7 @@ describe('keymap keydown routing', () => {
     expect(second.hasAttribute('data-composer-composing')).toBe(false)
   })
 
-  it('routes Enter to the keymap submit handler', () => {
+  it('routes Ctrl/Cmd+Enter to the primary submit and Shift+Enter to the alternate one', () => {
     const editor = createEditor({ namespace: 'keymap-routing', onError: (e) => { throw e } })
     const root = document.createElement('div')
     root.contentEditable = 'true'
@@ -63,10 +63,49 @@ describe('keymap keydown routing', () => {
       intakeFiles: () => {},
       pasteText: () => {},
     })
-    fireEvent.keyDown(root, { key: 'Enter' })
-    expect(submit).toHaveBeenCalledWith(false)
     fireEvent.keyDown(root, { key: 'Enter', metaKey: true })
-    expect(submit).toHaveBeenCalledWith(true)
+    expect(submit).toHaveBeenLastCalledWith(false)
+    fireEvent.keyDown(root, { key: 'Enter', ctrlKey: true })
+    expect(submit).toHaveBeenLastCalledWith(false)
+    fireEvent.keyDown(root, { key: 'Enter', shiftKey: true })
+    expect(submit).toHaveBeenLastCalledWith(true)
+    // Plain Enter is the native line break: the keymap never submits it.
+    fireEvent.keyDown(root, { key: 'Enter' })
+    expect(submit).toHaveBeenCalledTimes(3)
+    // A composition-closing Enter belongs to the IME, whichever chord it holds.
+    fireEvent.compositionStart(root)
+    fireEvent.keyDown(root, { key: 'Enter', shiftKey: true })
+    fireEvent.keyDown(root, { key: 'Enter', metaKey: true })
+    expect(submit).toHaveBeenCalledTimes(3)
+  })
+
+  it('settles the open trigger menu on plain Enter instead of breaking the line', () => {
+    const editor = createEditor({ namespace: 'keymap-routing', onError: (e) => { throw e } })
+    const root = document.createElement('div')
+    root.contentEditable = 'true'
+    document.body.appendChild(root)
+    editor.setRootElement(root)
+    registerPlainText(editor)
+    const submit = vi.fn()
+    const arbitrate = vi.fn<(key: string, composing: boolean) => 'pick-highlighted' | 'pass'>()
+      .mockReturnValueOnce('pick-highlighted')
+      .mockReturnValue('pass')
+    registerComposerKeymap(editor, {
+      arbitrate,
+      space: () => false,
+      dismissPopup: () => {}, recallHistory: () => false,
+      canSubmit: () => true,
+      submit,
+      intakeFiles: () => {},
+      pasteText: () => {},
+    })
+    // The menu claims the gesture: prevented, so plain-text never inserts.
+    expect(fireEvent.keyDown(root, { key: 'Enter' })).toBe(false)
+    expect(arbitrate).toHaveBeenLastCalledWith('enter', false)
+    expect(submit).not.toHaveBeenCalled()
+    // Menu closed (pass): Enter is the native line break again.
+    expect(fireEvent.keyDown(root, { key: 'Enter' })).toBe(true)
+    expect(submit).not.toHaveBeenCalled()
   })
 
   it.each([

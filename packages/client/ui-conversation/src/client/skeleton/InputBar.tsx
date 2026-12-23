@@ -361,7 +361,7 @@ export const InputBar = memo(function InputBar({
 
   // A running composer keeps Stop while its draft is empty or the owner blocks
   // input; an actionable draft gets the busy Send action, delivered through
-  // the same mode plain Enter resolves to. Continuable children use the same
+  // the same mode Ctrl/Cmd+Enter resolves to. Continuable children use the same
   // seat as ordinary Sessions. The label names the delivery mode only when the
   // click would deliver a plain message right now — an enabled button (no
   // pending upload) over a non-empty draft that is neither a claimed command
@@ -375,7 +375,7 @@ export const InputBar = memo(function InputBar({
   const primaryDisabled = primaryStops ? stopAction === undefined
     : (!primaryRetries && empty) || disabled || machineBusy || uploadsPending
   const interruptible = running && steeringAvailable && sending
-  const primarySubmitMode = resolveSubmitMode(busyEnter, running, 'enter', steeringAvailable)
+  const primarySubmitMode = resolveSubmitMode(busyEnter, running, 'primary', steeringAvailable)
   const plainMessageDraft = !empty && input?.phase === 'plain' && !draft.trimStart().startsWith('/')
   const primaryLabel = primaryStops
     ? t('input.stop')

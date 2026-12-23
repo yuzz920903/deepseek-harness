@@ -66,7 +66,7 @@ describe('web e2e: side conversations', () => {
     await mainEditable.waitFor()
     await page.getByText(INHERITED_PROMPT).first().waitFor()
     await mainEditable.fill('/side')
-    await mainEditable.press('Enter')
+    await mainEditable.press('ControlOrMeta+Enter')
     await sideTab.waitFor()
     await sideInput.waitFor()
     expect(await mainInput.count()).toBe(1)
@@ -78,7 +78,7 @@ describe('web e2e: side conversations', () => {
 
     // Side conversations do not nest: `/side` inside one is declined with a notice and opens no tab.
     await sideInput.fill('/side')
-    await sideInput.press('Enter')
+    await sideInput.press('ControlOrMeta+Enter')
     await page.getByText('A side conversation cannot start another side conversation.').waitFor()
     expect(await sideTab.count()).toBe(1)
     expect(await page.getByRole('tab', { name: `${SIDE_TITLE} (1)` }).count()).toBe(0)
@@ -181,7 +181,7 @@ describe('web e2e: side conversations', () => {
       expect(await scaffold.ctx.pluginManager.setBundleEnabled(BUNDLE, true)).toMatchObject({ changed: true, application: 'applied' })
       await expect.poll(() => page.locator('[data-sidechat]').count()).toBe(1)
       await mainEditable.fill('/side')
-      await mainEditable.press('Enter')
+      await mainEditable.press('ControlOrMeta+Enter')
       await expect.poll(() => allSideTabs.count()).toBe(expectedTotal)
       await expect.poll(() => mainEditable.textContent()).toBe('')
     }

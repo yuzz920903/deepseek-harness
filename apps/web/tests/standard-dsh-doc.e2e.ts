@@ -23,7 +23,7 @@ it('lists dsh-doc once without loading instructions or calling tools for an ordi
       const settled = scaffold.whenTurnSettled()
       const composer = page.locator('[data-composer-input][contenteditable="true"]').last()
       await composer.fill(prompts[0]!)
-      await composer.press('Enter')
+      await composer.press('ControlOrMeta+Enter')
       const sessionId = await settled
       const agent = scaffold.ctx.agents.get(sessionId)
       if (agent === undefined) throw new Error('standard documentation session is missing')

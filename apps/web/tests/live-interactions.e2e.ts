@@ -128,7 +128,7 @@ describe('web e2e: live-turn interactions (cancel / error / retry)', () => {
     await input.waitFor({ timeout: 10_000 })
     const settled = scaffold!.whenTurnSettled(timeoutMs)
     await input.fill(PROMPT)
-    await input.press('Enter')
+    await input.press('ControlOrMeta+Enter')
     return { settled }
   }
 
@@ -449,7 +449,7 @@ describe('web e2e: live-turn interactions (cancel / error / retry)', () => {
     await resume.waitFor()
     const input = page.locator('[data-composer-input]').first()
     await writeComposerDraft(page, input, '/plan ')
-    await input.press('Enter')
+    await input.press('ControlOrMeta+Enter')
     const plan = page.getByRole('button', { name: 'Plan mode on, press to turn off', exact: true })
     await plan.waitFor()
     await expect.poll(() => input.textContent()).toBe('')

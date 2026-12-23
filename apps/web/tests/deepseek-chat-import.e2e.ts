@@ -159,7 +159,7 @@ it('continues a Session imported from a DeepSeek chat export with one model turn
     expect(await notice.textContent()).toContain('Use Standard mode to carry out tasks, or Chat mode for conversation and everyday search.')
     const settled = scaffold.whenTurnSettled()
     await input.fill(PROMPT)
-    await input.press('Enter')
+    await input.press('ControlOrMeta+Enter')
     const sessionId = await settled
     expect(sessionIds).toContain(sessionId)
 

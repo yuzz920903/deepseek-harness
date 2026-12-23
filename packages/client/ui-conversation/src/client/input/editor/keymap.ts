@@ -27,10 +27,10 @@ export interface ComposerKeymapHandlers {
   dismissPopup(): void
   /** Replace the draft with an adjacent recalled prompt when recall applies; true = the arrow is consumed. */
   recallHistory(direction: 'older' | 'newer'): boolean
-  /** Whether Enter may submit right now (locked/busy states refuse). */
+  /** Whether Ctrl/Cmd+Enter may submit right now (locked/busy states refuse). */
   canSubmit(): boolean
-  /** Plain Enter submits; exactly Ctrl+Enter or Cmd+Enter selects accelerated delivery. */
-  submit(accelerated: boolean): void
+  /** The Ctrl/Cmd+Enter or Shift+Enter gesture after every guard passed; `alternate` = Shift held. */
+  submit(alternate: boolean): void
   /**
    * Pasted files with directory metadata supplied by the clipboard entry API.
    * @param files - browser files in clipboard order.
@@ -309,23 +309,39 @@ export function registerComposerKeymap(editor: LexicalEditor, handlers: Composer
       // the DOM event that application shortcuts need.
       if (event !== null && (event.altKey || event.getModifierState('AltGraph')
         || (event.ctrlKey && event.metaKey) || (event.shiftKey && (event.ctrlKey || event.metaKey)))) return true
-      // Plain Shift+Enter keeps its native line break, including during composition.
-      if (event?.shiftKey === true) return false
       if (event !== null && isComposingEvent(event, recentlyComposing)) {
         // The IME consumes this Enter (candidate pick); neither submit nor
         // break the line. No preventDefault: the browser owns the gesture.
         return true
       }
-      // Menu-open Enter picks the highlight through arbitration; a
-      // no-highlight menu passes down to the submit gesture.
+      // An open trigger menu owns Enter whichever chord carries it: Enter
+      // settles the highlighted candidate instead of sending or breaking the
+      // line. A closed menu, a vanished candidate, or a no-highlight menu
+      // passes, so the gesture below keeps its meaning.
       if (handlers.arbitrate('enter', false) !== 'pass') {
         event?.preventDefault()
         return true
       }
-      event?.preventDefault()
-      if (event?.repeat === true) return true // held-down Enter must not machine-gun sends
+      // Ctrl/Cmd+Enter is the primary send gesture (the Send button's twin);
+      // Shift+Enter sends through the opposite busy-state behavior. Plain
+      // Enter keeps @lexical/plain-text's native line break.
+      // A programmatic dispatch passes no keyboard event and carries no chord:
+      // plain Enter's meaning applies, so a locked composer still swallows the
+      // line break while an editable one falls through to it.
+      if (event === null) return !handlers.canSubmit()
+      const alternate = event.shiftKey
+      const primary = event.ctrlKey || event.metaKey
+      if (!primary && !alternate) {
+        // A composer that cannot submit (locked or mid-flight) swallows the
+        // line break too: the read-only draft accepts no edit.
+        if (handlers.canSubmit()) return false
+        event.preventDefault()
+        return true
+      }
+      event.preventDefault()
+      if (event.repeat) return true // held-down Enter must not machine-gun sends
       if (!handlers.canSubmit()) return true
-      handlers.submit(event?.ctrlKey === true || event?.metaKey === true)
+      handlers.submit(alternate)
       return true
     }, COMMAND_PRIORITY_CRITICAL),
     editor.registerCommand(PASTE_COMMAND, (event) => {

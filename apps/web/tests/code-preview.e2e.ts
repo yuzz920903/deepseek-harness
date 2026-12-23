@@ -39,7 +39,7 @@ it.skipIf(webSnapshotMode() === 'record')('searches, pages, selects, and restore
       const settled = scaffold.whenTurnSettled()
       const input = page.locator('[data-composer-input]').first()
       await input.fill('Reply with the single word LIGHTHOUSE and stop.')
-      await input.press('Enter')
+      await input.press('ControlOrMeta+Enter')
       const sessionId = await settled
       expect(scaffold.ctx.agents.get(sessionId)?.session.header.cwd).toBe(cwd)
       await page.getByText('LIGHTHOUSE', { exact: true }).waitFor()

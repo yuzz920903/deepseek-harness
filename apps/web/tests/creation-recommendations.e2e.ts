@@ -37,7 +37,7 @@ describe('creation recommendation after an explicit wish', () => {
     async function sendTurn(prompt: string) {
       const settled = scaffold.whenTurnSettled()
       await input.fill(prompt)
-      await input.press('Enter')
+      await input.press('ControlOrMeta+Enter')
       await settled
     }
     await sendTurn(prompts[0]!)

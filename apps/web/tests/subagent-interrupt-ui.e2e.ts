@@ -165,7 +165,7 @@ describe.skipIf(MODE === 'record')('web e2e: composer interrupt for a running co
     const parentSettled = scaffold.whenTurnSettled()
     const parentInput = page.locator('[data-composer-input][contenteditable="true"]').first()
     await parentInput.fill('Ask a research subagent to explain event sourcing.')
-    await parentInput.press('Enter')
+    await parentInput.press('ControlOrMeta+Enter')
     expect(await parentSettled).toBe(parent.id)
 
     // Reload onto the restart baseline (the proven route to a freshly
@@ -283,7 +283,7 @@ describe.skipIf(MODE === 'record')('web e2e: composer interrupt for a running co
     // that placeholder is the composer's accessible name in this window. It
     // changes back as the queue drains, so later interactions address the
     // stable composer node instead.
-    await page.getByRole('textbox', { name: 'Cmd/Ctrl+Enter steers all queued messages' })
+    await page.getByRole('textbox', { name: 'Shift+Enter steers all queued messages' })
       .waitFor({ timeout: 15_000 })
     const input = page.locator('[data-composer-input]').first()
     expect(await input.isDisabled()).toBe(false)
@@ -359,7 +359,7 @@ describe.skipIf(MODE === 'record')('web e2e: composer interrupt for a running co
 
     // Only the waking send resumes the parked queue, FIFO, to settlement.
     await input.fill(WAKING)
-    await input.press('Enter')
+    await input.press('ControlOrMeta+Enter')
     await expect.poll(() => page.getByText(REARMED_ANSWER, { exact: true }).count(), { timeout: 30_000 }).toBe(1)
     await expect.poll(() => page.getByText(PARKED_ANSWER, { exact: true }).count(), { timeout: 30_000 }).toBe(1)
     await expect.poll(() => page.getByText(IMAGE_ANSWER, { exact: true }).count(), { timeout: 30_000 }).toBe(1)

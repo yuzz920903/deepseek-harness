@@ -60,7 +60,7 @@ it('shows shortcuts, a Plan outline, and Session review steps before restoring t
   await placeholder.waitFor({ state: 'visible' })
 
   await editor.fill('/plan ')
-  await editor.press('Enter')
+  await editor.press('ControlOrMeta+Enter')
   const planButton = page.getByRole('button', { name: 'Plan mode on, press to turn off', exact: true })
   const planInput = page.getByRole('textbox', {
     name: 'Plan outline Goal · Constraints · Success criteria', exact: true,

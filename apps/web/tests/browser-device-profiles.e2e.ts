@@ -53,7 +53,7 @@ it.skipIf(webSnapshotMode() === 'record').each(['Token', 'QR'] as const)('acknow
   if (prompt === undefined) throw new Error('Approval fixture has no user prompt')
   const composer = first.locator('[data-composer-input]').first()
   await composer.fill(prompt)
-  await composer.press('Enter')
+  await composer.press('ControlOrMeta+Enter')
   const reject = first.locator('[data-approval-key]').getByRole('button', { name: 'Reject', exact: true })
   await reject.waitFor()
 

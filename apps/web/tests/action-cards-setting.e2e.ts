@@ -72,7 +72,7 @@ async function openClient(server: MockLlmServer) {
   const send = async (text: string) => {
     const settled = scaffold.whenTurnSettled()
     await input.fill(text)
-    await input.press('Enter')
+    await input.press('ControlOrMeta+Enter')
     return settled
   }
   return { scaffold, page, send }

@@ -115,10 +115,10 @@ describe('web e2e: side conversations in the Session panel', () => {
     await showSessionPanel(page)
     expect(await section.count()).toBe(0)
     await input.fill('/side ')
-    await input.press('Enter')
+    await input.press('ControlOrMeta+Enter')
     await sideTab.waitFor()
     await input.fill('/side ')
-    await input.press('Enter')
+    await input.press('ControlOrMeta+Enter')
     await secondSideTab.waitFor()
     const sideTabs = page.getByRole('tab', { name: SIDE_TITLE })
     await expect.poll(() => sideTabs.count()).toBe(2)
@@ -155,7 +155,7 @@ describe('web e2e: side conversations in the Session panel', () => {
     expect(await page.locator('[role="status"]').filter({ hasText: /archived/i }).count()).toBe(0)
 
     await input.fill('/side ')
-    await input.press('Enter')
+    await input.press('ControlOrMeta+Enter')
     await secondSideTab.waitFor()
     await expect.poll(() => sideTabs.count()).toBe(2)
     const reusedSecondAgent = scaffold.ctx.agents.list().find(

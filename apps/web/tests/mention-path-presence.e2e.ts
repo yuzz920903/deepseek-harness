@@ -55,7 +55,7 @@ describe.skipIf(MODE === 'record')('web e2e: mention path presence', () => {
     expect(await composer.locator('[data-composer-chip]').count()).toBe(0)
 
     const settled = scaffold.whenTurnSettled()
-    await composer.press('Enter')
+    await composer.press('ControlOrMeta+Enter')
     const sessionId = await settled
     const persisted = (await readPersistedEvents(scaffold, sessionId))
       .find(event => event.type === 'user/message' && event.data.source.kind === 'user')

@@ -91,7 +91,7 @@ describe.each(VARIANTS)('web e2e: PTC mode round renders nested sub-calls ($exec
     const observePreparation = async () => {
       try {
         await input.fill(PROMPT)
-        await input.press('Enter')
+        await input.press('ControlOrMeta+Enter')
         await waiting.promise
         await page.getByRole('tab', { name: 'Trajectory', exact: true }).click()
         const request = page.getByRole('table').getByRole('button', { name: 'Request #1', exact: true })

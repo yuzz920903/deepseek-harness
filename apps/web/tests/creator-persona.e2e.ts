@@ -27,7 +27,7 @@ it('sends the Creator customization intent without taking actions for an ordinar
       const settled = scaffold.whenTurnSettled()
       const composer = page.locator('[data-composer-input][contenteditable="true"]').last()
       await composer.fill(prompts[0]!)
-      await composer.press('Enter')
+      await composer.press('ControlOrMeta+Enter')
       const sessionId = await settled
       const agent = scaffold.ctx.agents.get(sessionId)
       if (agent === undefined) throw new Error('Creator persona session is missing')

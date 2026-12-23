@@ -38,7 +38,7 @@
     - switch "启用新版文件预览"
   - region "交互与快捷键":
     - heading "交互与快捷键" [level=3]
-    - text: 繁忙时的发送行为 智能体运行时 Enter 键和发送按钮的行为；Cmd/Ctrl+Enter 使用另一行为
+    - text: 繁忙时的发送行为 智能体运行时 Cmd/Ctrl+Enter 键和发送按钮的行为；Shift+Enter 使用另一行为
     - button "排队发送"
     - text: 快捷键
     - paragraph: 查看和编辑当前可用的快捷键和输入操作

@@ -38,7 +38,7 @@ it('places the inherited-history divider between the parent turn and the child p
     const settled = scaffold.whenTurnSettled()
     const input = page.locator('[data-composer-input][contenteditable="true"]').first()
     await input.fill(PARENT_PROMPT)
-    await input.press('Enter')
+    await input.press('ControlOrMeta+Enter')
     await settled
 
     const activation = await scaffold.ctx.subagents.startActivation({

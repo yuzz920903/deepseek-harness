@@ -43,7 +43,7 @@ it.skipIf(webSnapshotMode() === 'record')('switches open code previews between t
   const settled = scaffold.whenTurnSettled()
   const input = page.locator('[data-composer-input]').first()
   await input.fill('Reply with the single word LIGHTHOUSE and stop.')
-  await input.press('Enter')
+  await input.press('ControlOrMeta+Enter')
   await settled
   await page.getByText('LIGHTHOUSE', { exact: true }).waitFor()
   await page.locator('[data-sidebar-right-expand]').click()

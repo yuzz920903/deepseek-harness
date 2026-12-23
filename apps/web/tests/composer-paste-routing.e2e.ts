@@ -99,7 +99,7 @@ describe('web e2e: composer paste routing', () => {
     const parentSettled = scaffold.whenTurnSettled()
     const parentInput = page.locator('[data-composer-input][contenteditable="true"]').first()
     await parentInput.fill('Ask a research subagent to explain event sourcing.')
-    await parentInput.press('Enter')
+    await parentInput.press('ControlOrMeta+Enter')
     expect(await parentSettled).toBe(parent.id)
     const started = await scaffold.ctx.subagents.startActivation({
       delivery: 'parent', provider: 'spawn', label: LABEL, signal: new AbortController().signal,

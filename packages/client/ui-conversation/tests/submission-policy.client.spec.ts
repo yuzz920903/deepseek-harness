@@ -7,19 +7,19 @@ import {
 import type { ConversationSettings } from '../src/submission-settings.ts'
 
 describe('resolveSubmitMode', () => {
-  it('queues outside steer-capable busy state and applies the preference to the enter gesture', () => {
-    expect(resolveSubmitMode('queue', false, 'enter', true)).toBe('queue')
-    expect(resolveSubmitMode('queue', false, 'accelerated', true)).toBe('queue')
-    expect(resolveSubmitMode('queue', true, 'enter', true)).toBe('queue')
-    expect(resolveSubmitMode('queue', true, 'accelerated', true)).toBe('steer')
-    expect(resolveSubmitMode('queue', true, 'enter', false)).toBe('queue')
-    expect(resolveSubmitMode('queue', true, 'accelerated', false)).toBe('queue')
+  it('queues outside steer-capable busy state and applies the preference to the primary gesture', () => {
+    expect(resolveSubmitMode('queue', false, 'primary', true)).toBe('queue')
+    expect(resolveSubmitMode('queue', false, 'alternate', true)).toBe('queue')
+    expect(resolveSubmitMode('queue', true, 'primary', true)).toBe('queue')
+    expect(resolveSubmitMode('queue', true, 'alternate', true)).toBe('steer')
+    expect(resolveSubmitMode('queue', true, 'primary', false)).toBe('queue')
+    expect(resolveSubmitMode('queue', true, 'alternate', false)).toBe('queue')
 
-    expect(resolveSubmitMode('steer', true, 'enter', true)).toBe('steer')
-    expect(resolveSubmitMode('steer', true, 'accelerated', true)).toBe('queue')
-    expect(resolveSubmitMode('steer', false, 'enter', true)).toBe('queue')
-    expect(resolveSubmitMode('steer', false, 'accelerated', true)).toBe('queue')
-    expect(resolveSubmitMode('steer', true, 'enter', false)).toBe('queue')
+    expect(resolveSubmitMode('steer', true, 'primary', true)).toBe('steer')
+    expect(resolveSubmitMode('steer', true, 'alternate', true)).toBe('queue')
+    expect(resolveSubmitMode('steer', false, 'primary', true)).toBe('queue')
+    expect(resolveSubmitMode('steer', false, 'alternate', true)).toBe('queue')
+    expect(resolveSubmitMode('steer', true, 'primary', false)).toBe('queue')
   })
 })
 

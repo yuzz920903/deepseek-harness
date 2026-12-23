@@ -635,7 +635,7 @@ it.skipIf(MODE === 'record')('keeps the composer chip and its notice out while a
     })
     const settled = scaffold.whenTurnSettled(30_000)
     await composer.fill('First prompt of a new Session')
-    await composer.press('Enter')
+    await composer.press('ControlOrMeta+Enter')
     await page.getByText('Scripted reply.', { exact: true }).waitFor({ timeout: 15_000 })
     await settled
 

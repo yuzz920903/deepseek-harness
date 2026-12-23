@@ -366,7 +366,7 @@ async function bootPreview(site: Site, manifest: ImageManifest, browser: Browser
     expect(await page.getByRole('button', { name: 'Add API Key', exact: true }).count()).toBe(0)
     await composer.click()
     await page.keyboard.type('hello')
-    await page.keyboard.press('Enter')
+    await page.keyboard.press('ControlOrMeta+Enter')
     await page.getByText(PREVIEW_MOCK_REPLY, { exact: true }).first().waitFor({ timeout: 30_000 })
 
     const exercised = await page.evaluate(async ({ seededSessionId, seededSessionTitle }) => {
