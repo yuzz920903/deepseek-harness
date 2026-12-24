@@ -3,32 +3,38 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write README.md
 /deepseek-harness:
-  en: f68c4f080ce55ff2
-  zh: 88a76d7f7f0b260e
-/deepseek-harness/developer-preview:
-  en: 4ef4d8a71ac143f0
-  zh: 1bfc3149ba8e5543
-/deepseek-harness/run:
-  en: 4e0248e4c6474fc6
-  zh: eb2fb8d78c7d6bc0
-/deepseek-harness/run/run-from-npm:
-  en: e22005cd42e6cbad
-  zh: 0f536f4208df1d60
-/deepseek-harness/run/run-from-source:
-  en: 819e3f7c144d0d64
-  zh: de815f040975dba7
-/deepseek-harness/community-and-support:
-  en: 20acf6451fdc869b
-  zh: d06246dd019ecef7
-/deepseek-harness/contributing:
-  en: cabc2d3e9f8898bd
-  zh: 83b6d238bae29ce3
-/deepseek-harness/development:
-  en: 803ca2b11b497bed
-  zh: 8b4071eb0e7783ef
-/deepseek-harness/citation:
-  en: 6704e9e5a8d49a91
-  zh: 85c9cdd8d56f8e9d
+  en: 52376cce0f5f98c7
+  zh: 06125115cd499c08
+/deepseek-harness/agent-team-roles:
+  en: 3c5a9757fb32fe37
+  zh: 24062baf6b734572
+/deepseek-harness/create-and-link-a-team:
+  en: f692082c9eafdf83
+  zh: ea76b9bc4f507df8
+/deepseek-harness/collaborate-with-the-team:
+  en: 0eb7fabf12e07013
+  zh: f4ba1a96eaa8e1cd
+/deepseek-harness/collaborate-with-the-team/shared-task-board:
+  en: 02369cc27158bbac
+  zh: f9d5cf5f888d20c6
+/deepseek-harness/collaborate-with-the-team/structured-reports:
+  en: 9c550617a8e3555d
+  zh: cb35eba686491618
+/deepseek-harness/collaborate-with-the-team/membership-changes-and-missing-roles:
+  en: e634f982892fba11
+  zh: c10bee8201cc1aa1
+/deepseek-harness/state-layers-and-event-stream:
+  en: c78d1a29770f83d6
+  zh: 05ea4041ed0c1a70
+/deepseek-harness/composer-shortcuts:
+  en: a598f12958bac332
+  zh: b6d651069f3e3fc5
+/deepseek-harness/run-from-source:
+  en: 2267e725cd4ac5c8
+  zh: 9e4cbf9762999429
+/deepseek-harness/further-reading:
+  en: 31cfbd2dc58b04e9
+  zh: 3ce5bd78df7dd8b9
 /deepseek-harness/license:
-  en: 926995344fc1c72b
-  zh: c92fab5abf85932f
+  en: 8b91171b617ef6db
+  zh: 11d717900dcc208f

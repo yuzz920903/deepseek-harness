@@ -2,76 +2,115 @@
 
 English | [中文](README.zh.md)
 
-DeepSeek Harness (`dsh`) is an open-source agent harness developed by [DeepSeek AI](https://deepseek.com).
+DeepSeek Harness (`dsh`) is an open-source agent harness developed by [DeepSeek AI](https://deepseek.com). This repository is a personal fork that focuses on multi-role Agent Team collaboration.
 
-It is built on an **everything-is-a-plugin** architecture and powered by [Cordis](https://github.com/cordiverse/cordis), whose design is described in [_A Programming Paradigm for Spatiotemporal Composability_](https://arxiv.org/abs/2608.25512).
+> Upstream reference: [deepseek-ai/deepseek-harness](https://github.com/deepseek-ai/deepseek-harness). The original project, plugin architecture, full documentation, and release history remain maintained by upstream.
 
-Documentation: [https://deepseek-harness.github.io/deepseek-harness/](https://deepseek-harness.github.io/deepseek-harness/)
+## Agent Team roles
 
-## Developer preview
+Agent Team provides three built-in role presets. Each preset starts an independent Session, and `AT-*` Sessions can be grouped into a team around a router.
 
-DeepSeek Harness is in _developer preview_ and iterating rapidly. **THERE WILL BE COMPATIBILITY-BREAKING CHANGES.**
+| Preset | Team position | Responsibilities |
+| --- | --- | --- |
+| `AT-router` | Main agent | Understands the request, decomposes it across currently attached subagents, dispatches work, and integrates their reports. |
+| `AT-developer` | Subagent | Implements code changes, adds and runs unit tests, and manages Git commits after relevant tests pass. |
+| `AT-tester` | Subagent | Handles deployment, CI/CD, and integration testing. |
 
-Review the [safety notice](SAFETY.md) before running the project.
+Their internal preset ids are `agent-team-router`, `agent-team-developer`, and `agent-team-tester`. Other non-archived AT role Sessions can find one another through the role directory, including their role, capabilities, assigned router, live status, and latest report card.
 
-## Run
+- Only `AT-router` acts as a main agent and can have subordinate Sessions.
+- A subagent can belong to at most one router at a time.
+- Teams are one level deep: a router cannot become a subagent, and nested routers are not supported.
+- An unlinked `AT-*` Session remains standalone and can be linked later.
 
-### Run from `npm`
+## Create and link a team
 
-Install `Node.js`, then run:
+When a new Session uses an `AT-*` preset, an inline **Link agent** dropdown appears beside the preset chip in the New Session row.
+
+1. Creating an `AT-router` lets you select one or more completed, unattached `AT-*` subagent Sessions.
+2. Creating a subagent lets you select one completed `AT-router`.
+3. Selecting the target and choosing **Confirm** sends the first message — `Linked to …` in English or `已关联到…会话` in Chinese — which completes Session creation and establishes the link. If that message fails, the link is rolled back for retry.
+4. Choosing no target is also valid: closing the dropdown leaves the Session blank and the dropdown available. After you send a message yourself, the dropdown disappears; later linking and changes use the workspace Session menus described below.
+
+Existing Sessions use the workspace Session context menu. On a router, **Manage role team…** lists attached Sessions and lets you remove one at a time. On a subagent, **Assign to router…** lets you choose a router or remove the current association.
+
+## Collaborate with the team
+
+In typical use, you only talk to the `AT-router`. The router understands the request, splits it into tasks based on the roles and capabilities currently attached to it, dispatches the work, and summarizes the reports it receives.
+
+### Shared task board
+
+A router and its attached subagents share one durable task board without requiring the general Agent teamwork switch. Members can create tasks, declare dependencies, set advisory workspace-relative write scopes, claim ready work, and update status; the router can reassign tasks to itself or an eligible member. Every update checks the current revision, so stale changes cannot overwrite newer progress.
+
+### Structured reports
+
+Attached subagents use `team_report` to send structured progress and outcomes. Each report can include verification commands and results, artifact references, a blocker with the responsible party and optional smallest action, a next action, and whether the work is retryable.
+
+| Report state | Meaning |
+| --- | --- |
+| `progress` | Work is continuing; updates the latest report card without interrupting the router. |
+| `waiting` | The turn ended while waiting for new input or an external event. |
+| `ready` | The result is ready for review, integration, or delivery. |
+| `blocked` | Work cannot continue without a decision, permission, dependency, or environment change. |
+| `failed` | Execution failed; the report explains the failure and whether retry is possible. |
+| `dropped` | The work is no longer needed or is outside the assigned scope. |
+
+Reports are stored as `team/report` events in the router Session log. Decision states (`waiting`, `ready`, `blocked`, `failed`, and `dropped`) reach the router immediately as compact structured messages; `progress` stays on the routing card. If a subagent finishes a turn without submitting a report, its final text or a short failure status is relayed automatically; empty or non-text turns send no report.
+
+### Membership changes and missing roles
+
+Whenever a Session is linked, detached, or archived, the router's runtime context updates to the current subordinate list.
+
+- Archiving a subagent automatically detaches it; unarchiving does not restore the old association.
+- If a required role is missing, the router adjusts the plan and assigns the work to a suitable attached role. When no suitable role exists, it reports the missing role instead of doing that role's work itself.
+- Tool calls targeting a missing role fail instead of falling back to another role.
+
+## State layers and event stream
+
+Team coordination is organized into three layers so the router can see who a member is, whether it is available, and what it recently produced:
+
+| Layer | Contents | How it is used |
+| --- | --- | --- |
+| Role state | Role, label, capabilities, and assigned router | Stored durably with the association and shown in the router and subagent context; refreshed after attach, detach, or archive. |
+| Runtime state | `running`, `idle`, or `offline` status and optional context usage | Available through the role-session directory so the router can choose available members. |
+| Outcome state | Verification, artifacts, blockers, next actions, and retryability | Appended to the router Session event log as reports; the latest report for each member is projected for quick inspection. |
+
+Task and report state reuse DSH's existing Session event stream and projections instead of creating a separate store, so histories remain replayable. Reports are decision snapshots, not scored performance profiles; without an independent evaluator, the system does not compute a performance score.
+
+## Composer shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Enter` | Inserts a newline. |
+| `Ctrl+Enter` (Windows/Linux) or `Cmd+Enter` (macOS) | Sends the message using the same primary behavior as the Send button. While the agent is busy, it uses the configured **Send behavior while busy** mode: Queue or Steer. |
+| `Shift+Enter` | Alternate send gesture. While the agent is busy, it uses the complementary Queue or Steer mode; with an empty draft while busy, it steers all queued messages. |
+
+The shortcut panel, composer placeholders, and settings descriptions match these bindings.
+
+<a id="run"></a>
+
+<a id="run-from-source"></a>
+
+## Run from source
 
 ```sh
-npx @deepseek-ai/dsh web
-```
-
-The command starts the Web UI at `http://127.0.0.1:3080` by default and opens it in the default browser for a local launch. An SSH launch only prints the host URL because the SSH client or editor owns the local forwarded address. Pass `--no-open` to run the server without opening a browser. See [Web UI guide](docs/user/guide/index.md).
-
-### Run from source
-
-To run from a repository checkout:
-
-```sh
-git clone https://github.com/deepseek-ai/deepseek-harness.git
+git clone https://github.com/yuzz920903/deepseek-harness.git
 cd deepseek-harness
 pnpm install
 pnpm run build
 pnpm dsh web
 ```
 
-`pnpm run build` prepares the repository artifacts. `pnpm dsh web` uses those built artifacts without rebuilding.
+`pnpm run build` prepares the repository artifacts, and `pnpm dsh web` starts the Web UI from those artifacts. Review [SAFETY.md](SAFETY.md) before running the project.
 
-## Community and support
+## Further reading
 
-- Submit feedback or bug reports through [GitHub Discussions](https://github.com/deepseek-ai/deepseek-harness/discussions).
-- Add the [`dsh-plugin`](https://github.com/topics/dsh-plugin) topic to your plugin repository for discoverability.
-- Join <a href="https://discord.gg/4MrtZUhpxg">DeepSeek Harness Discord community</a>.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Development
-
-Start with the [development guide](docs/development.md) and [architecture documentation](docs/architecture.md).
-
-`pnpm run dev:web` builds, serves, and rebuilds client bundles on source edits in one terminal, and `make help` lists the matching Make targets for Web and Desktop; the guide's application commands section owns the full table.
-
-For agents, follow [AGENTS.md](AGENTS.md).
-
-## Citation
-
-```bibtex
-@misc{deepseek-harness2026,
-  title={DeepSeek Harness: Everything is a Plugin},
-  author={DeepSeek-AI},
-  year={2026},
-  publisher={GitHub},
-  howpublished={\url{https://github.com/deepseek-ai/deepseek-harness}},
-}
-```
+- [Agent Teams subsystem](docs/subsystems/agent-team.md)
+- [Agent Team service](packages/team/agent-team/README.md)
+- [Agent Team tools](packages/team/tool-agent-team/README.md)
+- [Agent Team Web UI](packages/client/ui-agent-team/README.md)
+- [Composer behavior](packages/client/ui-conversation/README.md)
 
 ## License
 
-[MIT](LICENSE)
-
-Third-party dependencies and their licenses are disclosed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+This fork retains the upstream [MIT license](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md).
