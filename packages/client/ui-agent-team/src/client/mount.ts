@@ -64,7 +64,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
   ctx.slots.inject('conversation.chat.commandview', () => ctx.slots.register({
     name: 'conversation.chat.commandview', key: 'team', locale: NS,
   }, TeamCommandRow))
-  ctx.inject(['remote', 'remote.agentTeams'], (scope) => {
+  ctx.inject(['remote', 'remote:agentTeams'], (scope) => {
     scope.slots.inject('shell.overlay', function* () {
       const disableRequest = createSnapshotStore<TeamDisableRequest | null>(null)
       const selectTeamMode = async (sessionId: SessionId, enabled: boolean): Promise<string | null> => {
@@ -136,7 +136,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
     key: 'shared-tasks',
     locale: NS,
   }, TeamTaskContent))
-  ctx.inject(['contextMenus', 'sessions', 'remote', 'remote.agentTeamRoles', 'remoteAccess'], (scope) => {
+  ctx.inject(['contextMenus', 'sessions', 'remote', 'remote:agentTeamRoles', 'remoteAccess'], (scope) => {
     scope.remoteAccess.whenAccess('agentTeamRoles/listAssignments', function* () {
       const roleRequest = createSnapshotStore<RoleTeamDialogRequest | null>(null)
       const workspaces = scope.get('workspaces')

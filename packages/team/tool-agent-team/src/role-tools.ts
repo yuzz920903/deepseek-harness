@@ -9,13 +9,14 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import {
   TeamError,
-  agentTeamPositionOfRole,
   type RoleTeamContext,
   type RoleTeamMember,
+  type RoleTeamReportCard,
   type SubmitTeamReportRequest,
   type TeamReportBlocker,
   type TeamTaskId,
 } from '@deepseek-ai/dsh-agent-team'
+import { agentTeamPositionOfRole } from '@deepseek-ai/dsh-agent-team/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { defineTool, ToolArgsError, ToolContextUnavailableError } from '@deepseek-ai/dsh-tools'
@@ -176,6 +177,19 @@ function blockerWire(blocker: TeamReportBlocker): {
   }
 }
 
+/** Convert a durable report snapshot into the compact directory card. */
+function reportCardWire(report: RoleTeamReportCard) {
+  return {
+    report_id: report.reportId,
+    state: report.state,
+    summary: report.summary,
+    ...(report.taskId === undefined ? {} : { task_id: report.taskId }),
+    ...(report.nextAction === undefined ? {} : { next_action: report.nextAction }),
+    ...(report.blocker === undefined ? {} : { blocker: blockerWire(report.blocker) }),
+    retryable: report.retryable,
+  }
+}
+
 /**
  * Register the dynamic role-team relationship context.
  * @param ctx - context carrying role associations and prompt assembly.
@@ -228,6 +242,7 @@ export function registerRoleTeamTools(ctx: Context, tools: AgentToolRegistry): v
       return {
         sessions: sessions.map((member) => {
           const report = member.latestReport
+          const latestReport = report === undefined ? undefined : reportCardWire(report)
           return {
             session_id: member.sessionId,
             role: member.role,
@@ -236,19 +251,7 @@ export function registerRoleTeamTools(ctx: Context, tools: AgentToolRegistry): v
             ...(member.leaderId === undefined ? {} : { leader_session_id: member.leaderId }),
             ...(member.status === undefined ? {} : { status: member.status }),
             ...(member.contextUsedRatio === undefined ? {} : { context_used_ratio: member.contextUsedRatio }),
-            ...(report === undefined
-              ? {}
-              : {
-                latest_report: {
-                  report_id: report.reportId,
-                  state: report.state,
-                  summary: report.summary,
-                  ...(report.taskId === undefined ? {} : { task_id: report.taskId }),
-                  ...(report.nextAction === undefined ? {} : { next_action: report.nextAction }),
-                  ...(report.blocker === undefined ? {} : { blocker: blockerWire(report.blocker) }),
-                  retryable: report.retryable,
-                },
-              }),
+            ...(latestReport === undefined ? {} : { latest_report: latestReport }),
           }
         }),
       }
@@ -435,24 +438,24 @@ export function registerRoleTeamTools(ctx: Context, tools: AgentToolRegistry): v
       if (roles === undefined) {
         throw new ToolContextUnavailableError('team_report requires Agent Team role storage')
       }
+      let blocker: TeamReportBlocker | undefined
+      if (args.blocker !== undefined) {
+        blocker = {
+          kind: args.blocker.kind,
+          detail: args.blocker.detail,
+          neededFrom: args.blocker.needed_from,
+          ...(args.blocker.smallest_action === undefined
+            ? {}
+            : { smallestAction: args.blocker.smallest_action }),
+        }
+      }
       const request: SubmitTeamReportRequest = {
         state: args.state,
         summary: args.summary,
         ...(args.task_id === undefined ? {} : { taskId: brandString<TeamTaskId>(args.task_id) }),
         ...(args.verification === undefined ? {} : { verification: args.verification }),
         ...(args.artifacts === undefined ? {} : { artifacts: args.artifacts }),
-        ...(args.blocker === undefined
-          ? {}
-          : {
-            blocker: {
-              kind: args.blocker.kind,
-              detail: args.blocker.detail,
-              neededFrom: args.blocker.needed_from,
-              ...(args.blocker.smallest_action === undefined
-                ? {}
-                : { smallestAction: args.blocker.smallest_action }),
-            },
-          }),
+        ...(blocker === undefined ? {} : { blocker }),
         ...(args.next_action === undefined ? {} : { nextAction: args.next_action }),
         ...(args.retryable === undefined ? {} : { retryable: args.retryable }),
       }

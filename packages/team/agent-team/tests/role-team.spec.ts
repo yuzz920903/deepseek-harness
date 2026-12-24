@@ -27,10 +27,9 @@ import { mountWorkingDirectoryFixture } from '../../../subagent/subagent/tests/w
 import TeamService, {
   AgentTeamRoleService,
   TeamTaskId,
-  agentTeamPositionOfRole,
-  agentTeamRoleOfPreset,
 } from '../src/index.ts'
 import { agentTeamRoleDomainSpec } from '../src/role-team.ts'
+import { agentTeamPositionOfRole, agentTeamRoleOfPreset } from '../src/role.ts'
 import { TestSessionQuery } from './test-session-query.ts'
 
 const DEFAULT_PRESETS = [

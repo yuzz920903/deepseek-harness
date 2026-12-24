@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionEvent, SessionHeader, SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
+import { TeamError } from './error.ts'
 import type {
   RoleTeamReportCard,
   TeamId,
@@ -86,35 +87,42 @@ const teamReportProjectionEntrySchema = z.object({
   latestByAgent: z.record(z.string(), teamReportSnapshotSchema),
 }).strict() as z.ZodType<TeamReportProjectionState>
 
+/** Build one visible failure for a corrupt persisted report record. */
+function invalidReport(cause?: unknown): TeamError {
+  return new TeamError(
+    'persisted Agent Team report payload is invalid',
+    'TEAM_STATE_CORRUPT',
+    cause === undefined ? undefined : { cause },
+  )
+}
+
 /** Extract the numeric suffix of a validated report id. */
 function reportNumber(id: TeamReportId): number {
   const match = numericReportIdPattern.exec(id)
   /* v8 ignore next -- teamReportIdSchema validated this id before the projection reads it. */
-  if (match === null) throw new Error(`invalid report id "${id}"`)
+  if (match === null) throw invalidReport()
   return Number(match[1])
 }
 
 /** Fold one committed report event for the router Session's own team. */
 function applyReportEvent(state: TeamReportProjectionState, event: SessionEvent): TeamReportProjectionState {
   if (event.type !== 'team/report') return state
+  let report: TeamReportSnapshot
   try {
     const selector = teamReportEventSelectorSchema.parse(event.data)
     if (selector.teamId !== state.id) return state
-    if (selector.version !== 1) {
-      throw new Error(`unsupported Agent Team report version ${String(selector.version)}`)
-    }
-    const { report } = teamReportEventSchema.parse(event.data)
-    const number = reportNumber(report.id)
-    if (number < state.nextReportNumber) {
-      throw new Error(`report "${report.id}" was recorded after a newer report`)
-    }
-    return {
-      ...state,
-      nextReportNumber: number + 1,
-      latestByAgent: { ...state.latestByAgent, [report.agentId]: report },
-    }
+    if (selector.version !== 1) throw invalidReport()
+    report = teamReportEventSchema.parse(event.data).report
   } catch (error: unknown) {
-    throw new Error('persisted Agent Team report payload is invalid', { cause: error })
+    if (error instanceof TeamError) throw error
+    throw invalidReport(error)
+  }
+  const number = reportNumber(report.id)
+  if (number < state.nextReportNumber) throw invalidReport()
+  return {
+    ...state,
+    nextReportNumber: number + 1,
+    latestByAgent: { ...state.latestByAgent, [report.agentId]: report },
   }
 }
 

@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-agent-team",
-  "description": "Shared task board, typed reports, and durable role associations for Agent Teams",
-  "version": "0.3.0-rc.4",
+  "description": "Shared task DAG, typed reports, change waits, and role associations for Agent Teams",
+  "version": "0.4.0-alpha.1",
   "publishConfig": {
     "access": "public"
   },

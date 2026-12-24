@@ -288,8 +288,28 @@ function normalizeBlocker(blocker: TeamReportBlocker | undefined): TeamReportBlo
   }
 }
 
+/** Convert a durable blocker into the compact snake_case report wire value. */
+function reportBlockerWire(blocker: TeamReportBlocker) {
+  return {
+    kind: blocker.kind,
+    detail: blocker.detail,
+    needed_from: blocker.neededFrom,
+    ...(blocker.smallestAction === undefined ? {} : { smallest_action: blocker.smallestAction }),
+  }
+}
+
+/** Build the visible failure for an unconfirmed report durability flush. */
+function unconfirmedReportError(report: TeamReportSnapshot, cause?: unknown): TeamError {
+  return new TeamError(
+    `report "${report.id}" is visible, but persistence was not confirmed; inspect the latest report before retrying`,
+    'TEAM_REPORT_PERSISTENCE_UNCONFIRMED',
+    cause === undefined ? undefined : { cause },
+  )
+}
+
 /** Render one committed report as the compact structured message delivered to the router. */
 function reportMessageText(report: TeamReportSnapshot): string {
+  const blocker = report.blocker === undefined ? undefined : reportBlockerWire(report.blocker)
   const wire = {
     report_id: report.id,
     state: report.state,
@@ -307,18 +327,7 @@ function reportMessageText(report: TeamReportSnapshot): string {
     ...(report.artifacts.length === 0
       ? {}
       : { artifacts: report.artifacts.map(entry => ({ kind: entry.kind, ref: entry.ref })) }),
-    ...(report.blocker === undefined
-      ? {}
-      : {
-        blocker: {
-          kind: report.blocker.kind,
-          detail: report.blocker.detail,
-          needed_from: report.blocker.neededFrom,
-          ...(report.blocker.smallestAction === undefined
-            ? {}
-            : { smallest_action: report.blocker.smallestAction }),
-        },
-      }),
+    ...(blocker === undefined ? {} : { blocker }),
     ...(report.nextAction === undefined ? {} : { next_action: report.nextAction }),
     retryable: report.retryable,
   }
@@ -830,16 +839,13 @@ export class AgentTeamRoleService extends TypertRemoteService {
       retryable: request.retryable ?? false,
     }
     router.session.append('team/report', { version: 1, teamId, report })
+    let participated: boolean
     try {
-      const participated = await this.ctx.sessions.flush(router.session)
-      if (!participated) throw new Error('No session durability listener participated')
+      participated = await this.ctx.sessions.flush(router.session)
     } catch (error: unknown) {
-      throw new TeamError(
-        `report "${report.id}" is visible, but persistence was not confirmed; inspect the latest report before retrying`,
-        'TEAM_REPORT_PERSISTENCE_UNCONFIRMED',
-        { cause: error },
-      )
+      throw unconfirmedReportError(report, error)
     }
+    if (!participated) throw unconfirmedReportError(report)
     if (!OUTCOME_REPORT_STATES.has(report.state)) return report
     const turn = this.ctx.agents.turnBoundaryOf(caller.session).lastTurn
     const message = createUserMessage({
