@@ -9,7 +9,7 @@ kind: "package-bundle"
 
 ## 概述
 
-当 SDK 客户端需要按 Web 应用的 agent preset 组合 Agent 时，请使用 `dsh --profile sdk-preset`。该 profile 把本 bundle 叠在 `dsh-base` 和 `dsh-sdk-app` 之上：关闭 preset 已声明的宿主配置项，启用 preset registry，并带上 Web bundle 交付的八个声明（`standard`、`chat`、`ptc`、`minimal`、`cordis`、`agent-team-router`、`agent-team-developer`、`agent-team-tester`）。每个新 Session 挂载 registry 的默认 preset；启动 patch 没有另选时为 `standard`。配置实时重载与 Web 应用一样开启。`sdk` profile 保持不变，仍在宿主上组合它的 Agent。
+当 SDK 客户端需要按 Web 应用的 agent preset 组合 Agent 时，请使用 `dsh --profile sdk-preset`。该 profile 把本 bundle 叠在 `dsh-base` 和 `dsh-sdk-app` 之上：关闭 preset 已声明的宿主配置项，启用 preset registry，并带上 Web bundle 交付的八个声明（`standard`、`chat`、`ptc`、`minimal`、`cordis`、`agent-team-coordinator`、`agent-team-developer`、`agent-team-tester`）。每个新 Session 挂载 registry 的默认 preset；启动 patch 没有另选时为 `standard`。配置实时重载与 Web 应用一样开启。`sdk` profile 保持不变，仍在宿主上组合它的 Agent。
 
 ## 目录
 

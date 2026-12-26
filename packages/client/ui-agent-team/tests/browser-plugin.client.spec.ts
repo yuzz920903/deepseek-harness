@@ -202,7 +202,7 @@ describe('task-board browser plugin', () => {
 
   it('registers role-team Session actions and forwards dialog mutations to the Remote service', async () => {
     const b = await bench()
-    const routerId = brandString<SessionId>('role-router')
+    const coordinatorId = brandString<SessionId>('role-coordinator')
     const childId = brandString<SessionId>('role-developer')
     const plainId = brandString<SessionId>('role-plain')
     const summary = (id: SessionId, agentPreset: string): SessionSummary => ({
@@ -215,9 +215,9 @@ describe('task-board browser plugin', () => {
       projectionValues: { agentPreset },
     })
     const list = createSnapshotStore<SessionListState>({
-      ids: [routerId, childId, plainId],
+      ids: [coordinatorId, childId, plainId],
       byId: {
-        [routerId]: summary(routerId, 'agent-team-router'),
+        [coordinatorId]: summary(coordinatorId, 'agent-team-coordinator'),
         [childId]: summary(childId, 'agent-team-developer'),
         [plainId]: summary(plainId, 'standard'),
       },
@@ -225,6 +225,13 @@ describe('task-board browser plugin', () => {
       projectionsBySession: {},
     })
     b.ctx.provide('sessions', { list } as never)
+    b.ctx.provide('workspaces', {
+      list: createSnapshotStore({
+        archivedSessionIds: [],
+        phase: 'ready',
+        items: [{ workspaceId: 'workspace-a', sessionIds: [coordinatorId, childId, plainId] }],
+      }),
+    } as never)
     let contribution: MenuContribution<'session'> | undefined
     b.ctx.provide('contextMenus', {
       register: (input: MenuContribution<'session'>) => {
@@ -253,10 +260,10 @@ describe('task-board browser plugin', () => {
       .mockResolvedValue({
         ok: true,
         value: {
-          leaderId: routerId,
+          leaderId: coordinatorId,
           childId,
-          leaderRole: 'router',
-          leaderLabel: routerId,
+          leaderRole: 'coordinator',
+          leaderLabel: coordinatorId,
           childRole: 'developer',
           childLabel: childId,
           attachedAt: 0,
@@ -268,10 +275,10 @@ describe('task-board browser plugin', () => {
 
     await vi.waitFor(() => { expect(contribution).toBeDefined() })
     const signal = new AbortController().signal
-    expect(await contribution!.resolve({ sessionId: routerId, displayTitle: routerId }, signal))
+    expect(await contribution!.resolve({ sessionId: coordinatorId, displayTitle: coordinatorId }, signal))
       .toMatchObject([{ id: 'manage-role-team' }])
     expect(await contribution!.resolve({ sessionId: childId, displayTitle: childId }, signal))
-      .toMatchObject([{ id: 'assign-role-router' }])
+      .toMatchObject([{ id: 'assign-role-coordinator' }])
     expect(await contribution!.resolve({ sessionId: plainId, displayTitle: plainId }, signal)).toEqual([])
 
     const actions = await contribution!.resolve({ sessionId: childId, displayTitle: childId }, signal)
@@ -286,10 +293,10 @@ describe('task-board browser plugin', () => {
       kind: 'assign',
       childId,
       childRole: 'developer',
-      routers: [{ sessionId: routerId, label: routerId, subordinateCount: 0 }],
+      coordinators: [{ sessionId: coordinatorId, label: coordinatorId, subordinateCount: 0 }],
     })
-    await expect(injected.assign(childId, routerId)).resolves.toBeNull()
-    expect(assignSubordinate).toHaveBeenCalledExactlyOnceWith(routerId, childId)
+    await expect(injected.assign(childId, coordinatorId)).resolves.toBeNull()
+    expect(assignSubordinate).toHaveBeenCalledExactlyOnceWith(coordinatorId, childId)
     await expect(injected.unassign(childId)).resolves.toBeNull()
     expect(unassignSubordinate).toHaveBeenCalledExactlyOnceWith(childId)
     for (const dispose of disposers.reverse()) dispose()
@@ -297,18 +304,18 @@ describe('task-board browser plugin', () => {
 
   it('registers the new-session link menu in the hero row without opening a sidebar tab', async () => {
     const b = await bench()
-    const routerId = brandString<SessionId>('link-router')
+    const coordinatorId = brandString<SessionId>('link-coordinator')
     const list = createSnapshotStore<SessionListState>({
-      ids: [routerId],
+      ids: [coordinatorId],
       byId: {
-        [routerId]: {
-          id: routerId,
-          displayTitle: 'Router',
+        [coordinatorId]: {
+          id: coordinatorId,
+          displayTitle: 'Coordinator',
           running: false,
           retainedBy: {},
           blank: true,
           updatedAt: 0,
-          projectionValues: { agentPreset: 'agent-team-router' },
+          projectionValues: { agentPreset: 'agent-team-coordinator' },
         },
       },
       phase: 'ready',
@@ -347,7 +354,7 @@ describe('task-board browser plugin', () => {
     expect(entry).toMatchObject({ options: { id: 'agent-team-link' }, locale: 'agent-team' })
     expect(entry.inject).toBeTypeOf('function')
     const inject = entry.inject as (sessionId: SessionId) => Record<string, unknown>
-    const value: object = inject(routerId)
+    const value: object = inject(coordinatorId)
     const injected = value as RoleTeamLinkInjected
     expect(injected.hooks.roleTeamAssignments.getSnapshot().status).toBe('idle')
     expect(listAssignments).not.toHaveBeenCalled()

@@ -28,8 +28,8 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives/client', async (importOriginal) =
 
 afterEach(cleanup)
 
-const ROUTER_A = brandString<SessionId>('router-a')
-const ROUTER_B = brandString<SessionId>('router-b')
+const COORDINATOR_A = brandString<SessionId>('coordinator-a')
+const COORDINATOR_B = brandString<SessionId>('coordinator-b')
 const DEVELOPER = brandString<SessionId>('developer-a')
 const TESTER = brandString<SessionId>('tester-b')
 
@@ -53,14 +53,14 @@ function props(
   }
 }
 
-it('ignores repeated assignment activations and missing router selections', async () => {
+it('ignores repeated assignment activations and missing coordinator selections', async () => {
   const missingSelection = props({
     kind: 'assign',
     childId: DEVELOPER,
     childLabel: 'Developer',
     childRole: 'developer',
-    currentLeaderId: ROUTER_B,
-    routers: [{ sessionId: ROUTER_A, label: 'Router A', subordinateCount: 0 }],
+    currentLeaderId: COORDINATOR_B,
+    coordinators: [{ sessionId: COORDINATOR_A, label: 'Coordinator A', subordinateCount: 0 }],
   })
   const missingView = render(<RoleTeamDialog {...missingSelection.props} />)
   const missingDialog = within(screen.getByRole('dialog', { name: zh['role.assignTitle'] }))
@@ -79,27 +79,27 @@ it('ignores repeated assignment activations and missing router selections', asyn
     childId: DEVELOPER,
     childLabel: 'Developer',
     childRole: 'developer',
-    routers: [{ sessionId: ROUTER_A, label: 'Router A', subordinateCount: 0 }],
+    coordinators: [{ sessionId: COORDINATOR_A, label: 'Coordinator A', subordinateCount: 0 }],
   }, assign)
   render(<RoleTeamDialog {...input.props} />)
   const dialog = within(screen.getByRole('dialog', { name: zh['role.assignTitle'] }))
   const save = dialog.getByRole('button', { name: zh['role.save'] })
   fireEvent.click(save)
   fireEvent.click(save)
-  expect(assign).toHaveBeenCalledExactlyOnceWith(DEVELOPER, ROUTER_A)
+  expect(assign).toHaveBeenCalledExactlyOnceWith(DEVELOPER, COORDINATOR_A)
   fireEvent.click(dialog.getAllByRole('button', { name: zh['role.close'] })[0]!)
   expect(input.close).not.toHaveBeenCalled()
   await act(async () => { pending.resolve(null) })
   expect(input.close).toHaveBeenCalledOnce()
 })
 
-it('ignores repeated removal activations while a router dialog is saving', async () => {
+it('ignores repeated removal activations while a coordinator dialog is saving', async () => {
   const pending = Promise.withResolvers<string | null>()
   const unassign = vi.fn<RoleTeamDialogProps['unassign']>(() => pending.promise)
   const input = props({
     kind: 'manage',
-    routerId: ROUTER_A,
-    routerLabel: 'Router A',
+    coordinatorId: COORDINATOR_A,
+    coordinatorLabel: 'Coordinator A',
     subordinates: [
       { sessionId: DEVELOPER, label: 'Developer', role: 'developer' },
       { sessionId: TESTER, label: 'Tester', role: 'tester' },
@@ -131,8 +131,8 @@ it('keeps assignment removal retryable when the mutation returns a failure', asy
     childId: DEVELOPER,
     childLabel: 'Developer',
     childRole: 'developer',
-    currentLeaderId: ROUTER_A,
-    routers: [{ sessionId: ROUTER_A, label: 'Router A', subordinateCount: 1 }],
+    currentLeaderId: COORDINATOR_A,
+    coordinators: [{ sessionId: COORDINATOR_A, label: 'Coordinator A', subordinateCount: 1 }],
   }, undefined, unassign)
   render(<RoleTeamDialog {...input.props} />)
   const dialog = within(screen.getByRole('dialog', { name: zh['role.assignTitle'] }))

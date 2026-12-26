@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-agent-team",
-  "description": "Web shared task board and router-led role-team controls for subagent trees",
+  "description": "Web shared task board and coordinator-led role-team controls for subagent trees",
   "version": "0.4.0-alpha.1",
   "publishConfig": {
     "access": "public"
@@ -61,6 +61,7 @@
     "@deepseek-ai/dsh-client-store": "workspace:*",
     "@deepseek-ai/dsh-client-test-runtime": "workspace:*",
     "@deepseek-ai/dsh-commands": "workspace:*",
+    "@deepseek-ai/dsh-error": "workspace:*",
     "@deepseek-ai/dsh-client-ui-conversation": "workspace:*",
     "@deepseek-ai/dsh-client-ui-chat": "workspace:*",
     "@deepseek-ai/dsh-client-ui-context-menu": "workspace:*",

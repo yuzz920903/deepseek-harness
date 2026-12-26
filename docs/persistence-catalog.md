@@ -1107,8 +1107,8 @@ Source: [`packages/team/agent-team/src/types.ts`](../packages/team/agent-team/sr
 #### `team/report` — log-only
 
 ```ts persistence-catalog
-/** One structured role-team report, stored in the router Session's append-only log. */
-'team/report': { version: 1; teamId: TeamId; report: TeamReportSnapshot }
+/** One structured role-team report, stored in the coordinator Session's append-only log. */
+'team/report': { version: 1; teamId: TeamId; report: PersistedTeamReportSnapshot }
 ```
 
 Types: [TeamId](subsystems/agent-team.md)
@@ -4882,6 +4882,70 @@ One of:
 - `null`
 - `number`
 
+<a id="persistence-type-sha256-173bb190eaf3d9b560d4282070d3ccd6118590ed53f173e62ab0eb57ebb3e0fb"></a>
+
+<a id="persistence-type-packagesteamagent-teamsrctypestspersistedteamreportblocker"></a>
+
+<a id="persistence-type-persistedteamreportblocker"></a>
+
+### `PersistedTeamReportBlocker`
+
+SHA-256: `173bb190eaf3d9b560d4282070d3ccd6118590ed53f173e62ab0eb57ebb3e0fb`
+
+Sources: [`packages/team/agent-team/src/types.ts`](../packages/team/agent-team/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `detail` | required | `string` |
+| `kind` | required | [`TeamReportBlockerKind`](#persistence-type-sha256-ecb56f9423fa609e6d041bb6202267035832808dbd7839aa9f92d6a2133ad196) |
+| `neededFrom` | required | [`PersistedTeamReportNeededFrom`](#persistence-type-sha256-4a92f1939805db8fa13972a84813bdcb09bcf3ff41ff2105927c3a5c47cf1c50) |
+| `smallestAction` | optional | `string` |
+
+<a id="persistence-type-sha256-4a92f1939805db8fa13972a84813bdcb09bcf3ff41ff2105927c3a5c47cf1c50"></a>
+
+<a id="persistence-type-packagesteamagent-teamsrctypestspersistedteamreportneededfrom"></a>
+
+<a id="persistence-type-persistedteamreportneededfrom"></a>
+
+### `PersistedTeamReportNeededFrom`
+
+SHA-256: `4a92f1939805db8fa13972a84813bdcb09bcf3ff41ff2105927c3a5c47cf1c50`
+
+Sources: [`packages/team/agent-team/src/types.ts`](../packages/team/agent-team/src/types.ts)
+
+One of:
+
+- `"external"`
+- `"router"`
+- `"user"`
+
+<a id="persistence-type-sha256-75475833a78be278ddbdaaf95a1bab93bbe00c44a749b98db7ccafcd7e5477cf"></a>
+
+<a id="persistence-type-packagesteamagent-teamsrctypestspersistedteamreportsnapshot"></a>
+
+<a id="persistence-type-persistedteamreportsnapshot"></a>
+
+### `PersistedTeamReportSnapshot`
+
+SHA-256: `75475833a78be278ddbdaaf95a1bab93bbe00c44a749b98db7ccafcd7e5477cf`
+
+Sources: [`packages/team/agent-team/src/types.ts`](../packages/team/agent-team/src/types.ts)
+
+| Property | Presence | Type |
+|---|---|---|
+| `agentId` | required | `string` |
+| `agentRole` | required | `string` |
+| `artifacts` | required | [`TeamReportArtifact[]`](#persistence-type-sha256-b717642e0103d9e5f61898b86e172cc37d640d5d9cadc5bb4e09f5f01375f8f9) |
+| `blocker` | optional | [`PersistedTeamReportBlocker`](#persistence-type-sha256-173bb190eaf3d9b560d4282070d3ccd6118590ed53f173e62ab0eb57ebb3e0fb) |
+| `id` | required | `string` |
+| `nextAction` | optional | `string` |
+| `retryable` | required | `boolean` |
+| `state` | required | [`TeamReportState`](#persistence-type-sha256-4bc533ed74c5d169a83381d8d475a121800794926c335e2a0724ed19bcf1e3cf) |
+| `summary` | required | `string` |
+| `taskId` | optional | `string` |
+| `teamId` | required | `string` |
+| `verification` | required | [`TeamReportVerification[]`](#persistence-type-sha256-ea46db69d4c749c8cdbfa010fa0da77356c124b17b93d611fa2306eb5e28064f) |
+
 <a id="persistence-type-sha256-c3d334fed2811d7264ea32af2d527b3e48acc7e99cac9eb63f2a829d4e0b256e"></a>
 
 <a id="persistence-type-packagesbootplugin-managersrcplugin-referencetspluginreferencesource"></a>
@@ -5588,25 +5652,6 @@ SHA-256: `b717642e0103d9e5f61898b86e172cc37d640d5d9cadc5bb4e09f5f01375f8f9`
 
 Array of [`TeamReportArtifact`](#persistence-type-sha256-8fd71748ddf66c64f7b1fcc323fc0eda64cc57bd2c7b2d2fefbde7d5f9e5e862).
 
-<a id="persistence-type-sha256-173bb190eaf3d9b560d4282070d3ccd6118590ed53f173e62ab0eb57ebb3e0fb"></a>
-
-<a id="persistence-type-packagesteamagent-teamsrctypeststeamreportblocker"></a>
-
-<a id="persistence-type-teamreportblocker"></a>
-
-### `TeamReportBlocker`
-
-SHA-256: `173bb190eaf3d9b560d4282070d3ccd6118590ed53f173e62ab0eb57ebb3e0fb`
-
-Sources: [`packages/team/agent-team/src/types.ts`](../packages/team/agent-team/src/types.ts)
-
-| Property | Presence | Type |
-|---|---|---|
-| `detail` | required | `string` |
-| `kind` | required | [`TeamReportBlockerKind`](#persistence-type-sha256-ecb56f9423fa609e6d041bb6202267035832808dbd7839aa9f92d6a2133ad196) |
-| `neededFrom` | required | [`TeamReportNeededFrom`](#persistence-type-sha256-4a92f1939805db8fa13972a84813bdcb09bcf3ff41ff2105927c3a5c47cf1c50) |
-| `smallestAction` | optional | `string` |
-
 <a id="persistence-type-sha256-ecb56f9423fa609e6d041bb6202267035832808dbd7839aa9f92d6a2133ad196"></a>
 
 <a id="persistence-type-packagesteamagent-teamsrctypeststeamreportblockerkind"></a>
@@ -5626,51 +5671,6 @@ One of:
 - `"environment"`
 - `"other"`
 - `"permission"`
-
-<a id="persistence-type-sha256-4a92f1939805db8fa13972a84813bdcb09bcf3ff41ff2105927c3a5c47cf1c50"></a>
-
-<a id="persistence-type-packagesteamagent-teamsrctypeststeamreportneededfrom"></a>
-
-<a id="persistence-type-teamreportneededfrom"></a>
-
-### `TeamReportNeededFrom`
-
-SHA-256: `4a92f1939805db8fa13972a84813bdcb09bcf3ff41ff2105927c3a5c47cf1c50`
-
-Sources: [`packages/team/agent-team/src/types.ts`](../packages/team/agent-team/src/types.ts)
-
-One of:
-
-- `"external"`
-- `"router"`
-- `"user"`
-
-<a id="persistence-type-sha256-75475833a78be278ddbdaaf95a1bab93bbe00c44a749b98db7ccafcd7e5477cf"></a>
-
-<a id="persistence-type-packagesteamagent-teamsrctypeststeamreportsnapshot"></a>
-
-<a id="persistence-type-teamreportsnapshot"></a>
-
-### `TeamReportSnapshot`
-
-SHA-256: `75475833a78be278ddbdaaf95a1bab93bbe00c44a749b98db7ccafcd7e5477cf`
-
-Sources: [`packages/team/agent-team/src/types.ts`](../packages/team/agent-team/src/types.ts)
-
-| Property | Presence | Type |
-|---|---|---|
-| `agentId` | required | `string` |
-| `agentRole` | required | `string` |
-| `artifacts` | required | [`TeamReportArtifact[]`](#persistence-type-sha256-b717642e0103d9e5f61898b86e172cc37d640d5d9cadc5bb4e09f5f01375f8f9) |
-| `blocker` | optional | [`TeamReportBlocker`](#persistence-type-sha256-173bb190eaf3d9b560d4282070d3ccd6118590ed53f173e62ab0eb57ebb3e0fb) |
-| `id` | required | `string` |
-| `nextAction` | optional | `string` |
-| `retryable` | required | `boolean` |
-| `state` | required | [`TeamReportState`](#persistence-type-sha256-4bc533ed74c5d169a83381d8d475a121800794926c335e2a0724ed19bcf1e3cf) |
-| `summary` | required | `string` |
-| `taskId` | optional | `string` |
-| `teamId` | required | `string` |
-| `verification` | required | [`TeamReportVerification[]`](#persistence-type-sha256-ea46db69d4c749c8cdbfa010fa0da77356c124b17b93d611fa2306eb5e28064f) |
 
 <a id="persistence-type-sha256-4bc533ed74c5d169a83381d8d475a121800794926c335e2a0724ed19bcf1e3cf"></a>
 
@@ -9152,7 +9152,7 @@ Sources: [`packages/team/agent-team/src/types.ts`](../packages/team/agent-team/s
 
 | Property | Presence | Type |
 |---|---|---|
-| `report` | required | [`TeamReportSnapshot`](#persistence-type-sha256-75475833a78be278ddbdaaf95a1bab93bbe00c44a749b98db7ccafcd7e5477cf) |
+| `report` | required | [`PersistedTeamReportSnapshot`](#persistence-type-sha256-75475833a78be278ddbdaaf95a1bab93bbe00c44a749b98db7ccafcd7e5477cf) |
 | `teamId` | required | `string` |
 | `version` | required | `1` |
 

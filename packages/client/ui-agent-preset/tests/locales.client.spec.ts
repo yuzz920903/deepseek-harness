@@ -12,7 +12,7 @@ describe('preset display copy', () => {
     ['ptc', 'presetPtcName', 'presetPtcDescription'],
     ['minimal', 'presetMinimalName', 'presetMinimalDescription'],
     ['cordis', 'presetCordisName', 'presetCordisDescription'],
-    ['agent-team-router', 'presetAgentTeamRouterName', 'presetAgentTeamRouterDescription'],
+    ['agent-team-coordinator', 'presetAgentTeamCoordinatorName', 'presetAgentTeamCoordinatorDescription'],
     ['agent-team-developer', 'presetAgentTeamDeveloperName', 'presetAgentTeamDeveloperDescription'],
     ['agent-team-tester', 'presetAgentTeamTesterName', 'presetAgentTeamTesterDescription'],
   ] as const)('localizes the shipped %s preset in English, Chinese, and Japanese', (id, nameKey, descriptionKey) => {
@@ -35,5 +35,12 @@ describe('preset display copy', () => {
       .toEqual(fileCopy)
     expect(presetDisplayText({ id: 'bare' }, translate(en)))
       .toEqual({ name: 'bare' })
+  })
+
+  it('renders the legacy router preset id with current coordinator copy', () => {
+    expect(presetDisplayText({ id: 'agent-team-router' }, translate(en))).toEqual({
+      name: en.presetAgentTeamCoordinatorName,
+      description: en.presetAgentTeamCoordinatorDescription,
+    })
   })
 })

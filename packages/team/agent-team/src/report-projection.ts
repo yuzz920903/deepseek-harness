@@ -1,4 +1,4 @@
-/** Host-only projection of structured role-team reports stored in the router Session log. */
+/** Host-only projection of structured role-team reports stored in the coordinator Session log. */
 
 import { z } from 'zod'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -31,7 +31,7 @@ const teamReportIdSchema = z.string().min(1).refine((value) => {
 const verificationSchema = z.object({
   command: z.string(),
   result: z.enum(['pass', 'fail', 'not_run']),
-  summary: z.string().optional(),
+  summary: z.string().exactOptional(),
 }).strict()
 
 const artifactSchema = z.object({
@@ -39,29 +39,54 @@ const artifactSchema = z.object({
   ref: z.string(),
 }).strict()
 
-const blockerSchema = z.object({
-  kind: z.enum(['dependency', 'permission', 'decision', 'environment', 'other']),
+const blockerKindSchema = z.enum(['dependency', 'permission', 'decision', 'environment', 'other'])
+const reportStateSchema = z.enum(['progress', 'waiting', 'ready', 'blocked', 'failed', 'dropped'])
+const reportNeededFromSchema = z.enum(['coordinator', 'user', 'external'])
+const persistedReportNeededFromSchema = z.enum(['router', 'user', 'external'])
+
+const blockerFields = {
+  kind: blockerKindSchema,
   detail: z.string(),
-  neededFrom: z.enum(['router', 'user', 'external']),
-  smallestAction: z.string().optional(),
+  smallestAction: z.string().exactOptional(),
+}
+
+const persistedBlockerSchema = z.object({
+  ...blockerFields,
+  neededFrom: persistedReportNeededFromSchema,
 }).strict()
 
-const teamReportSnapshotSchema = z.object({
+const blockerSchema = z.object({
+  ...blockerFields,
+  neededFrom: reportNeededFromSchema,
+}).strict()
+
+const reportSnapshotFields = {
   id: teamReportIdSchema,
   teamId: teamIdSchema,
   agentId: sessionIdSchema,
   agentRole: z.string().min(1),
-  taskId: teamTaskIdSchema.optional(),
-  state: z.enum(['progress', 'waiting', 'ready', 'blocked', 'failed', 'dropped']),
+  taskId: teamTaskIdSchema.exactOptional(),
+  state: reportStateSchema,
   summary: z.string(),
   verification: z.array(verificationSchema),
   artifacts: z.array(artifactSchema),
-  blocker: blockerSchema.optional(),
-  nextAction: z.string().optional(),
+  nextAction: z.string().exactOptional(),
   retryable: z.boolean(),
+}
+
+const persistedTeamReportSnapshotSchema = z.object({
+  ...reportSnapshotFields,
+  blocker: persistedBlockerSchema.exactOptional(),
 }).strict().refine(report => report.state !== 'blocked' || report.blocker !== undefined, {
   message: 'blocked reports require a blocker',
-}) as z.ZodType<TeamReportSnapshot>
+})
+
+const teamReportSnapshotSchema = z.object({
+  ...reportSnapshotFields,
+  blocker: blockerSchema.exactOptional(),
+}).strict().refine(report => report.state !== 'blocked' || report.blocker !== undefined, {
+  message: 'blocked reports require a blocker',
+})
 
 const teamReportEventSelectorSchema = z.object({
   version: nonNegativeSafeInteger,
@@ -71,10 +96,10 @@ const teamReportEventSelectorSchema = z.object({
 const teamReportEventSchema = z.object({
   version: z.literal(1),
   teamId: teamIdSchema,
-  report: teamReportSnapshotSchema,
+  report: persistedTeamReportSnapshotSchema,
 }).strict()
 
-/** Checkpoint-safe report state owned by one router Session. */
+/** Checkpoint-safe report state owned by one coordinator Session. */
 export interface TeamReportProjectionState {
   readonly id: TeamId
   readonly nextReportNumber: number
@@ -104,7 +129,20 @@ function reportNumber(id: TeamReportId): number {
   return Number(match[1])
 }
 
-/** Fold one committed report event for the router Session's own team. */
+/** Convert one historical router-owned blocker into the public coordinator value. */
+function publicReportOf(persisted: z.infer<typeof persistedTeamReportSnapshotSchema>): TeamReportSnapshot {
+  const { blocker, ...report } = persisted
+  if (blocker === undefined) return report
+  return {
+    ...report,
+    blocker: {
+      ...blocker,
+      neededFrom: blocker.neededFrom === 'router' ? 'coordinator' : blocker.neededFrom,
+    },
+  }
+}
+
+/** Fold one committed report event for the coordinator Session's own team. */
 function applyReportEvent(state: TeamReportProjectionState, event: SessionEvent): TeamReportProjectionState {
   if (event.type !== 'team/report') return state
   let report: TeamReportSnapshot
@@ -112,7 +150,7 @@ function applyReportEvent(state: TeamReportProjectionState, event: SessionEvent)
     const selector = teamReportEventSelectorSchema.parse(event.data)
     if (selector.teamId !== state.id) return state
     if (selector.version !== 1) throw invalidReport()
-    report = teamReportEventSchema.parse(event.data).report
+    report = publicReportOf(teamReportEventSchema.parse(event.data).report)
   } catch (error: unknown) {
     if (error instanceof TeamError) throw error
     throw invalidReport(error)
@@ -128,11 +166,12 @@ function applyReportEvent(state: TeamReportProjectionState, event: SessionEvent)
 
 /**
  * Project the latest structured report for each reporting agent.
- * Full report history remains in the router Session's append-only event log.
+ * Full report history remains in the coordinator Session's append-only event log.
  */
 export const teamReportProjectionDefinition = {
   key: 'teamReports',
-  stateVersion: 1,
+  // Version 2 exposes the retired `router` blocker owner as `coordinator`.
+  stateVersion: 2,
   stateSchema: teamReportProjectionEntrySchema,
   init: (header: SessionHeader, _inheritedEventCount: SessionLogOffset) => ({
     id: brandString<TeamId>(header.id),
@@ -143,9 +182,9 @@ export const teamReportProjectionDefinition = {
 } satisfies ProjectionDefinition<'teamReports', TeamReportProjectionState>
 
 /**
- * Reduce a durable report to the compact card carried by role routing entries.
+ * Reduce a durable report to the compact card carried by role-team directory entries.
  * @param report - latest durable report snapshot.
- * @returns compact routing-card value.
+ * @returns compact report-card value.
  */
 export function teamReportCardOf(report: TeamReportSnapshot): RoleTeamReportCard {
   return {

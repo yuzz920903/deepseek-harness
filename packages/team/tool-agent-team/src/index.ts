@@ -1,4 +1,4 @@
-/** Task-board tools and guidance plus router-led role-group discovery and messaging. */
+/** Task-board tools and guidance plus coordinator-led role-group discovery and messaging. */
 
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
@@ -9,7 +9,6 @@ import { SubagentError } from '@deepseek-ai/dsh-subagent'
 import type { TeamTaskId, TeamTaskView } from '@deepseek-ai/dsh-agent-team'
 import { defineTool, ToolArgsError, ToolContextUnavailableError } from '@deepseek-ai/dsh-tools'
 import { AgentToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
-import type { InferValue, ValueSchemaSpec } from '@deepseek-ai/dsh-tools'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import {
   hasRoleTeamChannel,
@@ -21,6 +20,7 @@ import {
   ROLE_TEAM_REPORT_TOOL_NAMES,
   ROLE_TEAM_TOOL_NAMES,
 } from './role-tools.ts'
+import { jsonOutput } from './tool-output.ts'
 
 /** Cordis plugin name. */
 export const name = 'tool-agent-team'
@@ -45,12 +45,12 @@ Use the names returned by subagent, subagent_fork, or list_agents as owner when 
 
 Task changes do not end wait_agent calls, add inbox messages, or start idle agents. Use send_message when another agent needs to act on a task.`
 
-/** Model-facing collaboration guidance for a router-led role team sharing its router Session's task board. */
-const ROLE_TEAM_POLICY = `Agent Teams is available in this router-led role team.
+/** Model-facing collaboration guidance for a coordinator-led role team sharing its coordinator Session's task board. */
+const ROLE_TEAM_POLICY = `Agent Teams is available in this coordinator-led role team.
 
-The router and its attached role Sessions share the task board stored in the router Session. The router can reassign tasks; every member can create tasks, claim ready tasks, update its own work, and complete verified tasks. Use blocked_by for ordering and write_scopes for advisory file coordination; write scopes are not locks.
+The coordinator and its attached role Sessions share the task board stored in the coordinator Session. The coordinator can reassign tasks; every member can create tasks, claim ready tasks, update its own work, and complete verified tasks. Use blocked_by for ordering and write_scopes for advisory file coordination; write scopes are not locks.
 
-Use a session id, "router", or a unique role name as task owner when assigning. Task readiness changes never start an Agent; use team_send_message when another member must act. Attached subordinates report progress and outcomes with team_report; waiting, ready, blocked, failed, and dropped reports reach the router immediately.`
+Use a session id, "coordinator", or a unique role name as task owner when assigning. Task readiness changes never start an Agent; use team_send_message when another member must act. Attached subordinates report progress and outcomes with team_report; waiting, ready, blocked, failed, and dropped reports reach the coordinator immediately.`
 
 /** One shared task, matching the public `TeamTaskView`. */
 const TASK_VIEW_SCHEMA = {
@@ -78,23 +78,6 @@ const TASK_LIST_VALUE_SCHEMA = {
     nextCursor: { type: 'integer' },
   },
 } as const
-
-/**
- * Declare one canonical output schema with compact model-facing JSON. Every
- * Team result is a fixed record, so the declared schema is what makes the
- * compiler check `execute` against the value the model is promised.
- * @param schema - canonical value schema for one tool.
- * @returns the `output` declaration accepted by {@link defineTool}.
- */
-function jsonOutput<const S extends ValueSchemaSpec>(schema: S): {
-  schema: S
-  render: (args: unknown, value: InferValue<S>) => [{ type: 'text'; text: string }]
-} {
-  return {
-    schema,
-    render: (_args: unknown, value: InferValue<S>) => [{ type: 'text', text: JSON.stringify(value) }],
-  }
-}
 
 /** One task as the model sees it: the owner's Session id is replaced by its agent name. */
 type NamedTaskView = Omit<TeamTaskView, 'ownerId' | 'ownerName'> & { readonly owner?: string }
@@ -216,7 +199,7 @@ export function apply(ctx: Context, config: Config = {}): void {
       },
       owner: {
         type: 'string',
-        description: 'Optional owner filter: an agent name in a subagent tree, or a session id, "router", or unique role name in a role team; cannot be combined with unowned.',
+        description: 'Optional owner filter: an agent name in a subagent tree, or a session id, "coordinator", or unique role name in a role team; cannot be combined with unowned.',
       },
       unowned: { type: 'boolean', description: 'Filter tasks by whether they have no owner; cannot be combined with owner.' },
       ready: { type: 'boolean', description: 'Optional readiness filter.' },
@@ -293,7 +276,7 @@ export function apply(ctx: Context, config: Config = {}): void {
       write_scopes: { type: 'array', items: { type: 'string' }, description: 'Replacement workspace-relative write scopes for edit. Omit to keep current scopes; [] clears them.' },
       owner: {
         type: 'string',
-        description: 'Owner for root-only reassign: an agent name in a subagent tree, or a session id, "router", or unique role name in a role team; omit to unassign.',
+        description: 'Owner for root-only reassign: an agent name in a subagent tree, or a session id, "coordinator", or unique role name in a role team; omit to unassign.',
       },
     },
     output: jsonOutput(TASK_VIEW_SCHEMA),

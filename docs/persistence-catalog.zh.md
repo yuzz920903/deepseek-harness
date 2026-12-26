@@ -1109,8 +1109,8 @@ export type SessionEvent<T extends SessionEventType = SessionEventType> = {
 #### `team/report` — log-only
 
 ```ts persistence-catalog
-/** One structured role-team report, stored in the router Session's append-only log. */
-'team/report': { version: 1; teamId: TeamId; report: TeamReportSnapshot }
+/** One structured role-team report, stored in the coordinator Session's append-only log. */
+'team/report': { version: 1; teamId: TeamId; report: PersistedTeamReportSnapshot }
 ```
 
 类型：[TeamId](subsystems/agent-team.zh.md)
@@ -4884,6 +4884,70 @@ SHA-256: `3bd652ebfa8726b3ce3937a4f1bd2759e02f86b3a08a20f9e41a8513656fbc5f`
 - `null`
 - `number`
 
+<a id="persistence-type-sha256-173bb190eaf3d9b560d4282070d3ccd6118590ed53f173e62ab0eb57ebb3e0fb"></a>
+
+<a id="persistence-type-packagesteamagent-teamsrctypestspersistedteamreportblocker"></a>
+
+<a id="persistence-type-persistedteamreportblocker"></a>
+
+### `PersistedTeamReportBlocker`
+
+SHA-256: `173bb190eaf3d9b560d4282070d3ccd6118590ed53f173e62ab0eb57ebb3e0fb`
+
+来源：[`packages/team/agent-team/src/types.ts`](../packages/team/agent-team/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `detail` | 必需 | `string` |
+| `kind` | 必需 | [`TeamReportBlockerKind`](#persistence-type-sha256-ecb56f9423fa609e6d041bb6202267035832808dbd7839aa9f92d6a2133ad196) |
+| `neededFrom` | 必需 | [`PersistedTeamReportNeededFrom`](#persistence-type-sha256-4a92f1939805db8fa13972a84813bdcb09bcf3ff41ff2105927c3a5c47cf1c50) |
+| `smallestAction` | 可选 | `string` |
+
+<a id="persistence-type-sha256-4a92f1939805db8fa13972a84813bdcb09bcf3ff41ff2105927c3a5c47cf1c50"></a>
+
+<a id="persistence-type-packagesteamagent-teamsrctypestspersistedteamreportneededfrom"></a>
+
+<a id="persistence-type-persistedteamreportneededfrom"></a>
+
+### `PersistedTeamReportNeededFrom`
+
+SHA-256: `4a92f1939805db8fa13972a84813bdcb09bcf3ff41ff2105927c3a5c47cf1c50`
+
+来源：[`packages/team/agent-team/src/types.ts`](../packages/team/agent-team/src/types.ts)
+
+以下类型之一：
+
+- `"external"`
+- `"router"`
+- `"user"`
+
+<a id="persistence-type-sha256-75475833a78be278ddbdaaf95a1bab93bbe00c44a749b98db7ccafcd7e5477cf"></a>
+
+<a id="persistence-type-packagesteamagent-teamsrctypestspersistedteamreportsnapshot"></a>
+
+<a id="persistence-type-persistedteamreportsnapshot"></a>
+
+### `PersistedTeamReportSnapshot`
+
+SHA-256: `75475833a78be278ddbdaaf95a1bab93bbe00c44a749b98db7ccafcd7e5477cf`
+
+来源：[`packages/team/agent-team/src/types.ts`](../packages/team/agent-team/src/types.ts)
+
+| 属性 | 存在性 | 类型 |
+|---|---|---|
+| `agentId` | 必需 | `string` |
+| `agentRole` | 必需 | `string` |
+| `artifacts` | 必需 | [`TeamReportArtifact[]`](#persistence-type-sha256-b717642e0103d9e5f61898b86e172cc37d640d5d9cadc5bb4e09f5f01375f8f9) |
+| `blocker` | 可选 | [`PersistedTeamReportBlocker`](#persistence-type-sha256-173bb190eaf3d9b560d4282070d3ccd6118590ed53f173e62ab0eb57ebb3e0fb) |
+| `id` | 必需 | `string` |
+| `nextAction` | 可选 | `string` |
+| `retryable` | 必需 | `boolean` |
+| `state` | 必需 | [`TeamReportState`](#persistence-type-sha256-4bc533ed74c5d169a83381d8d475a121800794926c335e2a0724ed19bcf1e3cf) |
+| `summary` | 必需 | `string` |
+| `taskId` | 可选 | `string` |
+| `teamId` | 必需 | `string` |
+| `verification` | 必需 | [`TeamReportVerification[]`](#persistence-type-sha256-ea46db69d4c749c8cdbfa010fa0da77356c124b17b93d611fa2306eb5e28064f) |
+
 <a id="persistence-type-sha256-c3d334fed2811d7264ea32af2d527b3e48acc7e99cac9eb63f2a829d4e0b256e"></a>
 
 <a id="persistence-type-packagesbootplugin-managersrcplugin-referencetspluginreferencesource"></a>
@@ -5590,25 +5654,6 @@ SHA-256: `b717642e0103d9e5f61898b86e172cc37d640d5d9cadc5bb4e09f5f01375f8f9`
 
 [`TeamReportArtifact`](#persistence-type-sha256-8fd71748ddf66c64f7b1fcc323fc0eda64cc57bd2c7b2d2fefbde7d5f9e5e862) 的数组。
 
-<a id="persistence-type-sha256-173bb190eaf3d9b560d4282070d3ccd6118590ed53f173e62ab0eb57ebb3e0fb"></a>
-
-<a id="persistence-type-packagesteamagent-teamsrctypeststeamreportblocker"></a>
-
-<a id="persistence-type-teamreportblocker"></a>
-
-### `TeamReportBlocker`
-
-SHA-256: `173bb190eaf3d9b560d4282070d3ccd6118590ed53f173e62ab0eb57ebb3e0fb`
-
-来源：[`packages/team/agent-team/src/types.ts`](../packages/team/agent-team/src/types.ts)
-
-| 属性 | 存在性 | 类型 |
-|---|---|---|
-| `detail` | 必需 | `string` |
-| `kind` | 必需 | [`TeamReportBlockerKind`](#persistence-type-sha256-ecb56f9423fa609e6d041bb6202267035832808dbd7839aa9f92d6a2133ad196) |
-| `neededFrom` | 必需 | [`TeamReportNeededFrom`](#persistence-type-sha256-4a92f1939805db8fa13972a84813bdcb09bcf3ff41ff2105927c3a5c47cf1c50) |
-| `smallestAction` | 可选 | `string` |
-
 <a id="persistence-type-sha256-ecb56f9423fa609e6d041bb6202267035832808dbd7839aa9f92d6a2133ad196"></a>
 
 <a id="persistence-type-packagesteamagent-teamsrctypeststeamreportblockerkind"></a>
@@ -5628,51 +5673,6 @@ SHA-256: `ecb56f9423fa609e6d041bb6202267035832808dbd7839aa9f92d6a2133ad196`
 - `"environment"`
 - `"other"`
 - `"permission"`
-
-<a id="persistence-type-sha256-4a92f1939805db8fa13972a84813bdcb09bcf3ff41ff2105927c3a5c47cf1c50"></a>
-
-<a id="persistence-type-packagesteamagent-teamsrctypeststeamreportneededfrom"></a>
-
-<a id="persistence-type-teamreportneededfrom"></a>
-
-### `TeamReportNeededFrom`
-
-SHA-256: `4a92f1939805db8fa13972a84813bdcb09bcf3ff41ff2105927c3a5c47cf1c50`
-
-来源：[`packages/team/agent-team/src/types.ts`](../packages/team/agent-team/src/types.ts)
-
-以下类型之一：
-
-- `"external"`
-- `"router"`
-- `"user"`
-
-<a id="persistence-type-sha256-75475833a78be278ddbdaaf95a1bab93bbe00c44a749b98db7ccafcd7e5477cf"></a>
-
-<a id="persistence-type-packagesteamagent-teamsrctypeststeamreportsnapshot"></a>
-
-<a id="persistence-type-teamreportsnapshot"></a>
-
-### `TeamReportSnapshot`
-
-SHA-256: `75475833a78be278ddbdaaf95a1bab93bbe00c44a749b98db7ccafcd7e5477cf`
-
-来源：[`packages/team/agent-team/src/types.ts`](../packages/team/agent-team/src/types.ts)
-
-| 属性 | 存在性 | 类型 |
-|---|---|---|
-| `agentId` | 必需 | `string` |
-| `agentRole` | 必需 | `string` |
-| `artifacts` | 必需 | [`TeamReportArtifact[]`](#persistence-type-sha256-b717642e0103d9e5f61898b86e172cc37d640d5d9cadc5bb4e09f5f01375f8f9) |
-| `blocker` | 可选 | [`TeamReportBlocker`](#persistence-type-sha256-173bb190eaf3d9b560d4282070d3ccd6118590ed53f173e62ab0eb57ebb3e0fb) |
-| `id` | 必需 | `string` |
-| `nextAction` | 可选 | `string` |
-| `retryable` | 必需 | `boolean` |
-| `state` | 必需 | [`TeamReportState`](#persistence-type-sha256-4bc533ed74c5d169a83381d8d475a121800794926c335e2a0724ed19bcf1e3cf) |
-| `summary` | 必需 | `string` |
-| `taskId` | 可选 | `string` |
-| `teamId` | 必需 | `string` |
-| `verification` | 必需 | [`TeamReportVerification[]`](#persistence-type-sha256-ea46db69d4c749c8cdbfa010fa0da77356c124b17b93d611fa2306eb5e28064f) |
 
 <a id="persistence-type-sha256-4bc533ed74c5d169a83381d8d475a121800794926c335e2a0724ed19bcf1e3cf"></a>
 
@@ -9154,7 +9154,7 @@ SHA-256: `6d89d4a8f49549689ac3f46da020efe50e586f2d043372dd9c2f2f3443cf8dff`
 
 | 属性 | 存在性 | 类型 |
 |---|---|---|
-| `report` | 必需 | [`TeamReportSnapshot`](#persistence-type-sha256-75475833a78be278ddbdaaf95a1bab93bbe00c44a749b98db7ccafcd7e5477cf) |
+| `report` | 必需 | [`PersistedTeamReportSnapshot`](#persistence-type-sha256-75475833a78be278ddbdaaf95a1bab93bbe00c44a749b98db7ccafcd7e5477cf) |
 | `teamId` | 必需 | `string` |
 | `version` | 必需 | `1` |
 

@@ -263,7 +263,7 @@ describe('the shipped Web composition', () => {
     // Team tools are registered once; each Agent sees task tools only while its Session runs in Team mode
     // and role tools according to its role and relationships.
     expect(await toolNames(ctx)).toEqual([
-      'team_list_role_sessions', 'team_send_message',
+      'team_list_role_sessions', 'team_report', 'team_send_message',
       'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update',
     ])
   })
@@ -299,8 +299,8 @@ describe('the shipped Web composition', () => {
     const listed = await ctx.agentPresets.list()
 
     expect(listed.map(preset => preset.id).sort()).toEqual([
+      'agent-team-coordinator',
       'agent-team-developer',
-      'agent-team-router',
       'agent-team-tester',
       'chat',
       'cordis',
@@ -312,10 +312,17 @@ describe('the shipped Web composition', () => {
     expect(ctx.agentPresets.defaultId).toBe('standard')
   })
 
-  it('mounts progress updates only in Standard, PTC, and Creator', () => {
+  it('mounts progress updates in Standard, PTC, Creator, and Agent Team presets', () => {
     const presets = ctx.agentPresets.inspectCompositions()
       .filter(({ modules }) => modules.some(row => row.moduleName === '@deepseek-ai/dsh-progress-updates'))
-    expect(presets.map(preset => preset.id).sort()).toEqual(['cordis', 'ptc', 'standard'])
+    expect(presets.map(preset => preset.id).sort()).toEqual([
+      'agent-team-coordinator',
+      'agent-team-developer',
+      'agent-team-tester',
+      'cordis',
+      'ptc',
+      'standard',
+    ])
   })
 
   it.each(['standard', 'cordis', 'ptc'] as const)('keeps interruption disabled in %s with Team mode off or on', async (preset) => {
@@ -637,7 +644,7 @@ describe('the shipped Web composition', () => {
       // Tearing the minimal session down leaves the full one whole.
       expect((await toolNames(ctx, full.agent)).length).toBeGreaterThan(10)
       expect(await toolNames(ctx)).toEqual([
-        'team_list_role_sessions', 'team_send_message',
+        'team_list_role_sessions', 'team_report', 'team_send_message',
         'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update',
       ])
     } finally {

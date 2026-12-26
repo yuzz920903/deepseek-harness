@@ -11,7 +11,7 @@ import { teamReportProjectionDefinition } from '../src/report-projection.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createLiveSession, MemorySessionDataService, restoreCheckpoint } from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { DecodedSessionLog } from '@deepseek-ai/dsh-agent-loop-testkit'
-import type { TeamId, TeamMessageId, TeamReportId, TeamReportSnapshot, TeamTaskId } from '../src/types.ts'
+import type { TeamId, TeamMessageId, TeamReportId, TeamTaskId } from '../src/types.ts'
 import type { TeamMemberSnapshot, TeamMessageSnapshot, TeamTaskSnapshot } from '../src/types.ts'
 
 const ROOT = brandString<SessionId>('team-root')
@@ -554,7 +554,7 @@ it('rejects a persisted owner name without an owner id', () => {
   expect(state.tasks).toEqual([])
 })
 
-function report(overrides: Partial<TeamReportSnapshot> = {}): TeamReportSnapshot {
+function report(overrides: Partial<SessionEventMap['team/report']['report']> = {}): SessionEventMap['team/report']['report'] {
   return {
     id: brandString<TeamReportId>('report-1'),
     teamId: TEAM,
@@ -646,6 +646,34 @@ describe('Agent Team report projection', () => {
         }),
       }, SessionSeq(0)),
     )
+    expect(teamReportProjectionDefinition.stateSchema.parse(JSON.parse(JSON.stringify(state)))).toEqual(state)
+  })
+
+  it('reads the historical router blocker owner as coordinator', () => {
+    const state = teamReportProjectionDefinition.apply(
+      teamReportProjectionDefinition.init(ROOT_HEADER, SessionLogOffset(0)),
+      event('team/report', {
+        version: 1,
+        teamId: TEAM,
+        report: {
+          id: brandString<TeamReportId>('report-1'),
+          teamId: TEAM,
+          agentId: CHILD,
+          agentRole: 'developer',
+          state: 'blocked',
+          summary: 'Implemented and tested.',
+          verification: [],
+          artifacts: [],
+          blocker: { kind: 'decision', detail: 'Choose the release branch', neededFrom: 'router' },
+          retryable: false,
+        },
+      }, SessionSeq(0)),
+    )
+    expect(state.latestByAgent[CHILD]?.blocker).toEqual({
+      kind: 'decision',
+      detail: 'Choose the release branch',
+      neededFrom: 'coordinator',
+    })
     expect(teamReportProjectionDefinition.stateSchema.parse(JSON.parse(JSON.stringify(state)))).toEqual(state)
   })
 })

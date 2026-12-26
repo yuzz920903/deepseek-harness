@@ -1003,7 +1003,7 @@ describe('ui-agent-preset apply', () => {
     await b.ctx.fiber.dispose()
   })
 
-  it.each(['ptc', 'minimal', 'agent-team-router', 'agent-team-developer', 'agent-team-tester'])(
+  it.each(['ptc', 'minimal', 'agent-team-coordinator', 'agent-team-developer', 'agent-team-tester'])(
     'resets an accepted disabled %s default once, without restoring it on enable',
     async (id) => {
       const b = await bench({ developerToolsEnabled: false, presets: [

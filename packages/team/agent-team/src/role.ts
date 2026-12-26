@@ -7,7 +7,10 @@ export const AGENT_TEAM_ROLE_PRESET_PREFIX = 'agent-team-'
 export const AGENT_TEAM_ROLE_PRESET_ALIAS_PREFIX = 'AT-'
 
 /** Role suffix reserved for the session that leads a role group. */
-export const AGENT_TEAM_ROUTER_ROLE = 'router'
+export const AGENT_TEAM_COORDINATOR_ROLE = 'coordinator'
+
+/** Historical leader role and preset suffix retained for Session and report compatibility. */
+const LEGACY_AGENT_TEAM_COORDINATOR_ROLE = 'router'
 
 const ROLE_PRESET_PREFIXES = [
   AGENT_TEAM_ROLE_PRESET_PREFIX,
@@ -24,7 +27,8 @@ export function agentTeamRoleOfPreset(presetId: string | null | undefined): stri
   for (const prefix of ROLE_PRESET_PREFIXES) {
     if (!presetId.startsWith(prefix)) continue
     const role = presetId.slice(prefix.length)
-    return role === '' ? undefined : role
+    if (role === '') return undefined
+    return role === LEGACY_AGENT_TEAM_COORDINATOR_ROLE ? AGENT_TEAM_COORDINATOR_ROLE : role
   }
   return undefined
 }
@@ -32,8 +36,10 @@ export function agentTeamRoleOfPreset(presetId: string | null | undefined): stri
 /**
  * Read whether an Agent Team role is the main agent or a subagent.
  * @param role - Agent Team role suffix.
- * @returns `leader` for the router role and `subordinate` for every other Agent Team role.
+ * @returns `leader` for the coordinator role and `subordinate` for every other Agent Team role.
  */
 export function agentTeamPositionOfRole(role: string): 'leader' | 'subordinate' {
-  return role === AGENT_TEAM_ROUTER_ROLE ? 'leader' : 'subordinate'
+  return role === AGENT_TEAM_COORDINATOR_ROLE || role === LEGACY_AGENT_TEAM_COORDINATOR_ROLE
+    ? 'leader'
+    : 'subordinate'
 }

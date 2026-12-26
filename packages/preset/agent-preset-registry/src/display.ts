@@ -1,13 +1,26 @@
 /**
- * Display resolution for roster presets, shared by every surface that renders
- * preset names: shipped presets resolve through locale dictionary keys, and
- * user-authored metadata is never translated. A pure fold with no runtime imports, so
+ * Display resolution and legacy-id canonicalization for roster presets, shared by every
+ * surface that renders preset names: shipped presets resolve through locale dictionary keys,
+ * and user-authored metadata is never translated. A pure fold with no runtime imports, so
  * browser bundles inline it and the Host uses the same single home for which
  * shipped id carries which copy key.
  * @module @deepseek-ai/dsh-agent-preset-registry/display
  */
 
 import type { BuiltInPresetCopyKey, PresetDisplaySource, PresetDisplayText } from './types.ts'
+
+const LEGACY_PRESET_IDS: Readonly<Record<string, string>> = {
+  'agent-team-router': 'agent-team-coordinator',
+}
+
+/**
+ * Map an Agent Team preset alias to the identifier current profiles register.
+ * @param id - Recorded or requested preset identifier.
+ * @returns The canonical identifier, or the input unchanged for other presets.
+ */
+export function canonicalPresetId(id: string): string {
+  return LEGACY_PRESET_IDS[id] ?? id
+}
 
 interface PresetLocaleKeys {
   readonly name: BuiltInPresetCopyKey
@@ -20,9 +33,16 @@ const BUILT_IN_PRESET_KEYS: Readonly<Partial<Record<string, PresetLocaleKeys>>> 
   ptc: { name: 'presetPtcName', description: 'presetPtcDescription' },
   minimal: { name: 'presetMinimalName', description: 'presetMinimalDescription' },
   cordis: { name: 'presetCordisName', description: 'presetCordisDescription' },
-  'agent-team-router': { name: 'presetAgentTeamRouterName', description: 'presetAgentTeamRouterDescription' },
+  'agent-team-coordinator': {
+    name: 'presetAgentTeamCoordinatorName',
+    description: 'presetAgentTeamCoordinatorDescription',
+  },
   'agent-team-developer': { name: 'presetAgentTeamDeveloperName', description: 'presetAgentTeamDeveloperDescription' },
   'agent-team-tester': { name: 'presetAgentTeamTesterName', description: 'presetAgentTeamTesterDescription' },
+}
+
+function builtInPresetKeys(preset: PresetDisplaySource): PresetLocaleKeys | undefined {
+  return preset.name === undefined ? BUILT_IN_PRESET_KEYS[canonicalPresetId(preset.id)] : undefined
 }
 
 /**
@@ -32,7 +52,7 @@ const BUILT_IN_PRESET_KEYS: Readonly<Partial<Record<string, PresetLocaleKeys>>> 
  * @returns true for a shipped preset id without a published name.
  */
 export function isBuiltInPreset(preset: PresetDisplaySource): boolean {
-  return preset.name === undefined && BUILT_IN_PRESET_KEYS[preset.id] !== undefined
+  return builtInPresetKeys(preset) !== undefined
 }
 
 /**
@@ -45,7 +65,7 @@ export function presetDisplayText(
   preset: PresetDisplaySource,
   t: (key: BuiltInPresetCopyKey) => string,
 ): PresetDisplayText {
-  const keys = isBuiltInPreset(preset) ? BUILT_IN_PRESET_KEYS[preset.id] : undefined
+  const keys = builtInPresetKeys(preset)
   if (keys !== undefined) return { name: t(keys.name), description: t(keys.description) }
   return {
     name: preset.name ?? preset.id,

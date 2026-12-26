@@ -72,7 +72,7 @@ it('updates visible settings choices without writing defaults from the renderer'
   expect(screen.getByRole('button', { name: `${en.inUse}: ${en.presetMinimalName}` })).toBeTruthy()
   expect(rowFor('ptc')).toBeTruthy()
 })
-it.each(['ptc', 'minimal', 'agent-team-router', 'agent-team-developer', 'agent-team-tester'])(
+it.each(['ptc', 'minimal', 'agent-team-coordinator', 'agent-team-developer', 'agent-team-tester'])(
   'keeps a named custom %s override selectable with Coding Tools off',
   (id) => {
     const actions = view({ rows: [{ id, name: 'My mode', isDefault: false }] }, undefined, undefined, false)

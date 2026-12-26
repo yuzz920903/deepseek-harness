@@ -31,7 +31,7 @@ Run `dsh --profile web` for browser chat, model and settings management, and ses
 
 Start the GUI, open your browser, and start talking to the agent. The flags fine-tune the invocation.
 
-[Agent Teams UI](../../client/ui-agent-team/README.md) loads with this bundle. Enable it per Session in the model and reasoning menu; shared tasks open below the member tree from the Subagent control, and Session context menus assign ordinary role Sessions to routers.
+[Agent Teams UI](../../client/ui-agent-team/README.md) loads with this bundle. Enable it per Session in the model and reasoning menu; shared tasks open below the member tree from the Subagent control, and Session context menus assign ordinary role Sessions to coordinators.
 
 ### Starting the Web GUI
 
@@ -54,7 +54,7 @@ The `chat` preset limits model calls to `web_search` and `web_fetch` through its
 
 The `minimal` agent preset uses a persistent shell, the `read_image` tool, and a fixed persona, with automatic history compaction and the idle-session `/compact` command. It shares the Host token meter and owns an isolated compaction backend. [Compaction configuration and retention](../../compaction/compaction-basic/README.md#use-this-package) follow the existing backend. Image reads reuse the Host filesystem and attachment store and require an image-capable model; text read, write, and edit tools remain excluded.
 
-The shipped `AT-router` (`agent-team-router`), `AT-developer` (`agent-team-developer`), and `AT-tester` (`agent-team-tester`) presets form a manually linked role group. A new blank AT Session shows a link dropdown beside the preset chip in the New Session row: a router selects unassigned AT subagents, a subagent selects one AT router, and confirming links them before sending the first user message to complete creation. Clicking elsewhere only closes the menu; once the user starts the Session, the dropdown disappears. The router reads files, splits work, dispatches tasks to attached Sessions, and integrates their reports; the developer writes code and unit tests and commits after tests pass; the tester owns deployment, CI/CD, and integration tests. Session context menus manage existing links, and Team role tools let ordinary role Sessions discover one another and message their router or direct subordinates.
+The shipped `AT-coordinator` (`agent-team-coordinator`), `AT-developer` (`agent-team-developer`), and `AT-tester` (`agent-team-tester`) presets form a manually linked role group. A new blank AT Session shows a link dropdown beside the preset chip in the New Session row: a coordinator selects unassigned AT subagents, a subagent selects one AT coordinator, and confirming links them before sending the first user message to complete creation. Clicking elsewhere only closes the menu; once the user starts the Session, the dropdown disappears. The coordinator understands the request, splits work, dispatches tasks to attached Sessions, and integrates their reports; the developer writes code and unit tests and commits after tests pass; the tester owns deployment, CI/CD, and integration tests. Links and choices remain within one Workspace. Session context menus manage existing links, and Team role tools let ordinary role Sessions discover one another and message their coordinator or direct subordinates.
 
 `--host` and `--port` configure the listener; `--tls-cert` and `--tls-key` make it serve HTTPS; `--public-url` names the advertised public HTTP(S) root the GUI is reached at behind a prefix-stripping proxy, and `--trusted-host` adds further accepted authorities. All are described under [Listening, trust, and public deployments](#public-deployments), and the `tls` field those flags set is documented with the [carrier's config](../../../docs/subsystems/web-server.md#config):
 
@@ -140,7 +140,7 @@ The URL line and browser handoff are readiness signals: supervisors RPC as soon 
 | [`src/public-url.ts`](src/public-url.ts) | Advertised-root validation and trailing-slash normalization; a leaf module for local imports, not package API |
 | [`src/startup.ts`](src/startup.ts) | The `web-startup` provider: `--host`, `--port`, `--tls-cert`, `--tls-key`, `--public-url`, `--trusted-host`, `--no-open`, `--help` |
 | [`cordis.patch.yml`](cordis.patch.yml) | The web patch: restated base values, web host rows, browser roster, preset registry |
-| [`presets/`](presets) | One `@deepseek-ai/dsh-agent-preset` declaration per shipped preset (`standard`, `chat`, `ptc`, `minimal`, `cordis`, `agent-team-router`, `agent-team-developer`, `agent-team-tester`), each its own patch file; after an edit, `pnpm run gen-sdk-preset-patches` refreshes the copies the [`sdk-preset` profile](../sdk-preset/README.md) ships |
+| [`presets/`](presets) | One `@deepseek-ai/dsh-agent-preset` declaration per shipped preset (`standard`, `chat`, `ptc`, `minimal`, `cordis`, `agent-team-coordinator`, `agent-team-developer`, `agent-team-tester`), each its own patch file; after an edit, `pnpm run gen-sdk-preset-patches` refreshes the copies the [`sdk-preset` profile](../sdk-preset/README.md) ships |
 | [`tests/web-app.spec.ts`](tests/web-app.spec.ts) | Dist index anchoring, advertised-URL publication and warnings, bash variable |
 | [`tests/startup.spec.ts`](tests/startup.spec.ts) | Command-line parsing over a real Loader tree |
 | [`tests/public-url.spec.ts`](tests/public-url.spec.ts) | Advertised-root parsing and normalization |
@@ -183,15 +183,15 @@ The catalog is logged at the first step and remains stable until its entries cha
 
 #### What the model sees
 
-The `AT-router` preset uses a main-agent persona with read-only file and search tools. The `AT-developer` and `AT-tester` presets use subagent personas with coding, shell, workspace search, job, compaction, and web tools. Every ordinary AT role Session receives runtime context naming its role and current direct relationships; a router sees only its currently attached subagents and must report a missing role as an error instead of doing that role's work, while a subordinate names its router. Direct relationships add `team_send_message`: a router targets one direct subordinate by `session_id` or by a unique `role`, and a missing or ambiguous role fails. Every router and attached subordinate shares the router Session's task board through `team_task_*`, and attached subordinates submit typed progress or outcomes with `team_report`; decision reports reach the router immediately while `progress` updates the routing card. Archiving a Session removes it from the current team context. Every role Session can list the group and its live status and latest report through `team_list_role_sessions`.
+The `AT-coordinator`, `AT-developer`, and `AT-tester` presets keep the standard coding-agent toolset and differ in persona, role context, and role tools. Every ordinary AT role Session receives runtime context naming its role and current same-Workspace relationships; a coordinator sees only its currently attached subagents and must report a missing role as an error instead of doing that role's work, while a subordinate names its coordinator. Direct relationships add `team_send_message`: a coordinator targets one direct subordinate by `session_id` or by a unique `role`, and a missing or ambiguous role fails. Every coordinator and attached subordinate shares the coordinator Session's task board through `team_task_*`, and attached subordinates submit typed progress or outcomes with `team_report`; decision reports reach the coordinator immediately while `progress` updates the report card. Archiving a Session removes it from the current team context, and links between different Workspaces are hidden and unusable. Every role Session can list the same-Workspace group and its live status and latest report through `team_list_role_sessions`.
 
 #### Token effect
 
-The router preset omits shell tools, and the developer and tester presets omit subagent, plan, goal, and document tools. Role context and role tools scale with direct membership and on-demand directory results.
+All three presets carry the standard toolset. Persona text, role context, and role tools scale with direct membership and on-demand directory results.
 
 #### KV Cache effect
 
-Each role preset has a stable persona and tool prefix. Attaching, detaching, or archiving a Session changes the runtime-context snapshots and `team_send_message` visibility of the affected router and subordinate Sessions without changing unrelated Sessions.
+Each role preset has a stable persona and tool prefix. Attaching, detaching, archiving, or moving a Session between Workspaces changes the runtime-context snapshots and `team_send_message` visibility of the affected coordinator and subordinate Sessions without changing unrelated Sessions.
 
 ### Creator persona
 

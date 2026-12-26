@@ -15,7 +15,7 @@ import {
   connectFreshWorkspace, newEnglishPage, saveFailureShot, writeComposerDraft,
 } from './support.ts'
 
-const ROUTER = 'agent-team-router'
+const COORDINATOR = 'agent-team-coordinator'
 const DEVELOPER = 'agent-team-developer'
 const CHILD_FIXTURE = fileURLToPath(
   new URL('../../../snapshots/web/chat-preset/session.v4.jsonl', import.meta.url),
@@ -115,7 +115,7 @@ describe('web e2e: Agent Team new-session link flow', () => {
     }
   })
 
-  it('links free subagents to a new router, detaches an archived child, and links a new subagent to the existing router', async () => {
+  it('links free subagents to a new coordinator, detaches an archived child, and links a new subagent to the existing coordinator', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-agent-team-link'))
     const link = page.locator('[data-slot="conversation.hero.options"] [data-role-team-link]')
 
@@ -125,7 +125,7 @@ describe('web e2e: Agent Team new-session link flow', () => {
     await link.click()
     let menu = page.getByRole('menu')
     await menu.waitFor({ timeout: 10_000 })
-    await menu.getByText('No main agent sessions are available. Link this session later from the Session menu.').waitFor()
+    await menu.getByText('No coordinator sessions are available. Link this session later from the Session menu.').waitFor()
     await page.locator('[data-conversation-scroll]').click({ position: { x: 8, y: 8 } })
     await menu.waitFor({ state: 'detached', timeout: 10_000 })
     await link.click()
@@ -147,37 +147,37 @@ describe('web e2e: Agent Team new-session link flow', () => {
     await expect.poll(() => link.count(), { timeout: 15_000 }).toBe(0)
 
     await newBlankSession(page)
-    await selectPreset(page, 'Standard mode', 'AT-router')
+    await selectPreset(page, 'Standard mode', 'AT-coordinator')
     await link.waitFor({ timeout: 15_000 })
     await link.click()
     menu = page.getByRole('menu')
     await menu.waitFor({ timeout: 10_000 })
     await menu.getByRole('menuitem', { name: new RegExp(developerOne.id) }).click()
     await menu.getByRole('menuitem', { name: new RegExp(developerTwo.id) }).click()
-    const routerSettled = scaffold.whenTurnSettled(30_000)
+    const coordinatorSettled = scaffold.whenTurnSettled(30_000)
     await menu.getByRole('menuitem', { name: 'Confirm', exact: true }).click()
-    await routerSettled
+    await coordinatorSettled
     await expect.poll(() => link.count(), { timeout: 15_000 }).toBe(0)
 
-    const router = scaffold.ctx.agents.list().find(agent =>
-      scaffold.ctx.agentPresets.composedPreset(agent.ctx) === ROUTER)
-    if (router === undefined) throw new Error('new router Session was not created')
-    expect(turnEndKind(router)).toBe('completed')
+    const coordinator = scaffold.ctx.agents.list().find(agent =>
+      scaffold.ctx.agentPresets.composedPreset(agent.ctx) === COORDINATOR)
+    if (coordinator === undefined) throw new Error('new coordinator Session was not created')
+    expect(turnEndKind(coordinator)).toBe('completed')
     const linkedIds = [developerOne.id, developerTwo.id].sort()
     await expect.poll(async () => (await scaffold.ctx.agentTeamRoles.listAssignments())
-      .filter(item => item.leaderId === router.id)
+      .filter(item => item.leaderId === coordinator.id)
       .map(item => item.childId)
       .sort()).toEqual(linkedIds)
-    const routerTeam = scaffold.ctx.agentTeamRoles.roleTeamOf(router)
-    expect(routerTeam?.subordinates.map(member => member.sessionId).sort()).toEqual(linkedIds)
-    const routerPrompt = firstUserText(router)
-    expect(routerPrompt).toMatch(/^Linked to .+\.$/)
-    for (const member of routerTeam!.subordinates) expect(routerPrompt).toContain(member.label)
+    const coordinatorTeam = scaffold.ctx.agentTeamRoles.roleTeamOf(coordinator)
+    expect(coordinatorTeam?.subordinates.map(member => member.sessionId).sort()).toEqual(linkedIds)
+    const coordinatorPrompt = firstUserText(coordinator)
+    expect(coordinatorPrompt).toMatch(/^Linked to .+\.$/)
+    for (const member of coordinatorTeam!.subordinates) expect(coordinatorPrompt).toContain(member.label)
 
     await scaffold.ctx.workspaceRegistry.archiveSession(developerOne.id)
     await expect.poll(async () => (await scaffold.ctx.agentTeamRoles.listAssignments())
       .map(item => item.childId)).toEqual([developerTwo.id])
-    expect(scaffold.ctx.agentTeamRoles.roleTeamOf(router)?.subordinates.map(member => member.sessionId))
+    expect(scaffold.ctx.agentTeamRoles.roleTeamOf(coordinator)?.subordinates.map(member => member.sessionId))
       .toEqual([developerTwo.id])
 
     await newBlankSession(page)
@@ -187,18 +187,18 @@ describe('web e2e: Agent Team new-session link flow', () => {
     await link.click()
     menu = page.getByRole('menu')
     await menu.waitFor({ timeout: 10_000 })
-    await menu.getByRole('menuitem', { name: new RegExp(router.id) }).click()
+    await menu.getByRole('menuitem', { name: new RegExp(coordinator.id) }).click()
     const developerSettled = scaffold.whenTurnSettled(30_000)
     await menu.getByRole('menuitem', { name: 'Confirm', exact: true }).click()
     await developerSettled
     await expect.poll(() => link.count(), { timeout: 15_000 }).toBe(0)
 
     await expect.poll(async () => (await scaffold.ctx.agentTeamRoles.listAssignments())
-      .filter(item => item.leaderId === router.id)
+      .filter(item => item.leaderId === coordinator.id)
       .map(item => item.childId)
       .sort()).toEqual([developerTwo.id, developerThree.id].sort())
     const developerTeam = scaffold.ctx.agentTeamRoles.roleTeamOf(developerThree)
-    expect(developerTeam?.leader?.sessionId).toBe(router.id)
+    expect(developerTeam?.leader?.sessionId).toBe(coordinator.id)
     expect(turnEndKind(developerThree)).toBe('completed')
     expect(firstUserText(developerThree)).toBe(`Linked to ${developerTeam!.leader!.label}.`)
     expect(tripwire.pageErrors).toEqual([])

@@ -128,7 +128,7 @@ describe('Coding Tools default reconciliation', () => {
     return { ...f, rows: () => rows, setRows: (next: AgentPresetRow[]) => { rows = next } }
   }
 
-  it.each(['ptc', 'minimal', 'agent-team-router', 'agent-team-developer', 'agent-team-tester'])(
+  it.each(['ptc', 'minimal', 'agent-team-coordinator', 'agent-team-developer', 'agent-team-tester'])(
     'saves Standard instead of built-in %s with the accepted revision',
     async (id) => {
       const f = setup(id)
@@ -143,7 +143,7 @@ describe('Coding Tools default reconciliation', () => {
 
   it.each([
     ['standard', undefined], ['cordis', undefined], ['custom', 'Custom'], ['ptc', 'My PTC'],
-    ['minimal', 'My Minimal'], ['agent-team-router', 'My Router'],
+    ['minimal', 'My Minimal'], ['agent-team-coordinator', 'My Coordinator'],
   ] as const)(
     'preserves the allowed default %s (%s)', async (id, name) => {
       const f = setup(id, name)

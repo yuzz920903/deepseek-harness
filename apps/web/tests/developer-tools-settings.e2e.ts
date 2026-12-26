@@ -45,7 +45,7 @@ it('persists Coding Tools and limits the built-in development-oriented choices i
     'ptc',
     'minimal',
     'cordis',
-    'agent-team-router',
+    'agent-team-coordinator',
     'agent-team-developer',
     'agent-team-tester',
     'custom',

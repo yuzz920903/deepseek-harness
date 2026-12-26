@@ -17,6 +17,13 @@ describe('presetDisplayText', () => {
     })
   })
 
+  it('resolves the legacy router id through the current coordinator dictionary keys', () => {
+    expect(presetDisplayText({ id: 'agent-team-router' }, t)).toEqual({
+      name: 't:presetAgentTeamCoordinatorName',
+      description: 't:presetAgentTeamCoordinatorDescription',
+    })
+  })
+
   it('keeps user-authored metadata untranslated', () => {
     expect(presetDisplayText({ id: 'mine', name: '我的模式', description: '自述' }, t))
       .toEqual({ name: '我的模式', description: '自述' })

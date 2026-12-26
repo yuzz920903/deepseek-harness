@@ -3,6 +3,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { RoleTeamAssignmentView } from '@deepseek-ai/dsh-agent-team'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry/types'
 import type { SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { MenuContribution } from '@deepseek-ai/dsh-client-ui-context-menu/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -15,8 +16,8 @@ import { inject, registerAgentTeamUi } from '../src/client/mount.ts'
 
 const id = (name: string): SessionId => brandString<SessionId>(name)
 
-const ROUTER_A = id('router-a')
-const ROUTER_B = id('router-b')
+const COORDINATOR_A = id('coordinator-a')
+const COORDINATOR_B = id('coordinator-b')
 const DEVELOPER = id('developer')
 const DEVELOPER_TWO = id('developer-two')
 const TESTER = id('tester')
@@ -71,8 +72,8 @@ function assignment(
   return {
     leaderId,
     childId,
-    leaderRole: 'router',
-    leaderLabel: `Router ${leaderId}`,
+    leaderRole: 'coordinator',
+    leaderLabel: `Coordinator ${leaderId}`,
     childRole,
     childLabel,
     attachedAt: 1,
@@ -90,6 +91,15 @@ async function bench(initialRows: readonly SessionSummary[], extraIds: readonly 
   } as never, () => null)
   const list = createSnapshotStore<SessionListState>(sessionState(initialRows, extraIds))
   ctx.provide('sessions', { list } as never)
+  const workspaces = createSnapshotStore({
+    archivedSessionIds: [] as SessionId[],
+    phase: 'ready' as const,
+    items: [{
+      workspaceId: brandString<WorkspaceId>('workspace-a'),
+      sessionIds: [...initialRows.map(row => row.id), ...extraIds],
+    }],
+  })
+  ctx.provide('workspaces', { list: workspaces } as never)
   let contribution: MenuContribution<'session'> | undefined
   const notify = vi.fn()
   ctx.provide('contextMenus', {
@@ -134,6 +144,7 @@ async function bench(initialRows: readonly SessionSummary[], extraIds: readonly 
   return {
     ctx,
     list,
+    workspaces,
     notify,
     contribution: contribution!,
     cleanup: cleanupAccess!,
@@ -146,8 +157,8 @@ async function bench(initialRows: readonly SessionSummary[], extraIds: readonly 
 
 function baseRows(): SessionSummary[] {
   return [
-    session(ROUTER_A, 'agent-team-router', 'Router A'),
-    session(ROUTER_B, 'agent-team-router', 'Router B'),
+    session(COORDINATOR_A, 'agent-team-coordinator', 'Coordinator A'),
+    session(COORDINATOR_B, 'agent-team-router', 'Coordinator B'),
     session(DEVELOPER, 'agent-team-developer', 'Developer'),
     session(DEVELOPER_TWO, 'agent-team-developer', 'Developer Two'),
     session(TESTER, 'agent-team-tester', 'Tester'),
@@ -162,26 +173,26 @@ function baseRows(): SessionSummary[] {
 }
 
 describe('role-team Session menu and dialog wiring', () => {
-  it('resolves role actions and opens assignment dialogs with router counts', async () => {
+  it('resolves role actions and opens assignment dialogs with coordinator counts', async () => {
     const b = await bench(baseRows(), [GHOST])
     const assignments = [
-      assignment(ROUTER_A, DEVELOPER, 'developer', 'Stored developer'),
-      assignment(ROUTER_B, TESTER, 'tester', 'Stored tester'),
+      assignment(COORDINATOR_A, DEVELOPER, 'developer', 'Stored developer'),
+      assignment(COORDINATOR_B, TESTER, 'tester', 'Stored tester'),
     ]
     b.listAssignments.mockResolvedValue({ ok: true, value: assignments })
 
-    expect(b.contribution.observe?.({ sessionId: ROUTER_A, displayTitle: 'Router A' }))
+    expect(b.contribution.observe?.({ sessionId: COORDINATOR_A, displayTitle: 'Coordinator A' }))
       .toEqual([b.list, b.ctx.locale])
     const signal = new AbortController().signal
-    expect(await b.contribution.resolve({ sessionId: ROUTER_A, displayTitle: 'Router A' }, signal))
+    expect(await b.contribution.resolve({ sessionId: COORDINATOR_A, displayTitle: 'Coordinator A' }, signal))
       .toMatchObject([{ id: 'manage-role-team' }])
     expect(await b.contribution.resolve({ sessionId: DEVELOPER, displayTitle: 'Developer' }, signal))
-      .toMatchObject([{ id: 'assign-role-router' }])
+      .toMatchObject([{ id: 'assign-role-coordinator' }])
     b.ctx.locale.setLocale('zh')
-    expect(await b.contribution.resolve({ sessionId: ROUTER_A, displayTitle: 'Router A' }, signal))
+    expect(await b.contribution.resolve({ sessionId: COORDINATOR_A, displayTitle: 'Coordinator A' }, signal))
       .toMatchObject([{ id: 'manage-role-team', label: '管理团队角色' }])
     expect(await b.contribution.resolve({ sessionId: DEVELOPER, displayTitle: 'Developer' }, signal))
-      .toMatchObject([{ id: 'assign-role-router', label: '挂载到router' }])
+      .toMatchObject([{ id: 'assign-role-coordinator', label: '挂载到 coordinator' }])
     b.ctx.locale.setLocale('en')
     for (const sessionId of [
       PLAIN,
@@ -205,10 +216,10 @@ describe('role-team Session menu and dialog wiring', () => {
       childId: DEVELOPER,
       childLabel: 'Developer',
       childRole: 'developer',
-      currentLeaderId: ROUTER_A,
-      routers: [
-        { sessionId: ROUTER_A, label: 'Router A', subordinateCount: 1 },
-        { sessionId: ROUTER_B, label: 'Router B', subordinateCount: 1 },
+      currentLeaderId: COORDINATOR_A,
+      coordinators: [
+        { sessionId: COORDINATOR_A, label: 'Coordinator A', subordinateCount: 1 },
+        { sessionId: COORDINATOR_B, label: 'Coordinator B', subordinateCount: 1 },
       ],
     })
     expect(await openAssign(DEVELOPER_TWO)).toMatchObject({
@@ -245,7 +256,7 @@ describe('role-team Session menu and dialog wiring', () => {
     await assignTwoAction.run!()
     expect(b.notify).toHaveBeenLastCalledWith('The role session is no longer available.', false)
     b.list.set(sessionState(baseRows().map(row =>
-      row.id === DEVELOPER_TWO ? session(DEVELOPER_TWO, 'agent-team-router', 'Developer Two') : row)))
+      row.id === DEVELOPER_TWO ? session(DEVELOPER_TWO, 'agent-team-coordinator', 'Developer Two') : row)))
     await assignTwoAction.run!()
     expect(b.notify).toHaveBeenLastCalledWith('The role session is no longer available.', false)
 
@@ -258,7 +269,7 @@ describe('role-team Session menu and dialog wiring', () => {
       ok: false,
       error: new RemoteError('gateway/internal', 'assign failed', {}),
     })
-    await expect(injected.assign(DEVELOPER, ROUTER_A)).resolves.toBe('assign failed')
+    await expect(injected.assign(DEVELOPER, COORDINATOR_A)).resolves.toBe('assign failed')
     b.unassignSubordinate.mockResolvedValueOnce({
       ok: false,
       error: new RemoteError('gateway/internal', 'unassign failed', {}),
@@ -272,17 +283,25 @@ describe('role-team Session menu and dialog wiring', () => {
 
   it('opens management dialogs with current roles and stored fallbacks', async () => {
     const b = await bench(baseRows())
+    b.workspaces.set({
+      archivedSessionIds: [],
+      phase: 'ready',
+      items: [{
+        workspaceId: brandString<WorkspaceId>('workspace-a'),
+        sessionIds: [...baseRows().map(row => row.id), MISSING_CHILD],
+      }],
+    })
     const signal = new AbortController().signal
     const assignments = [
-      assignment(ROUTER_A, DEVELOPER, 'developer', 'Stored Developer'),
-      assignment(ROUTER_A, MISSING_CHILD, 'tester', 'Stored Missing'),
-      assignment(ROUTER_A, PLAIN, 'developer', 'Stored Plain'),
-      assignment(ROUTER_A, CHANGED, 'developer', 'Stored Changed'),
-      assignment(ROUTER_B, DEVELOPER_TWO, 'developer', 'Other Router'),
+      assignment(COORDINATOR_A, DEVELOPER, 'developer', 'Stored Developer'),
+      assignment(COORDINATOR_A, MISSING_CHILD, 'tester', 'Stored Missing'),
+      assignment(COORDINATOR_A, PLAIN, 'developer', 'Stored Plain'),
+      assignment(COORDINATOR_A, CHANGED, 'developer', 'Stored Changed'),
+      assignment(COORDINATOR_B, DEVELOPER_TWO, 'developer', 'Other Coordinator'),
     ]
     b.listAssignments.mockResolvedValue({ ok: true, value: assignments })
     const manageAction = (await b.contribution.resolve(
-      { sessionId: ROUTER_A, displayTitle: 'Router A' },
+      { sessionId: COORDINATOR_A, displayTitle: 'Coordinator A' },
       signal,
     ))[0]!
     const manage = async (): Promise<RoleTeamDialogRequest | null> => {
@@ -291,8 +310,8 @@ describe('role-team Session menu and dialog wiring', () => {
     }
     expect(await manage()).toEqual({
       kind: 'manage',
-      routerId: ROUTER_A,
-      routerLabel: 'Router A',
+      coordinatorId: COORDINATOR_A,
+      coordinatorLabel: 'Coordinator A',
       subordinates: [
         { sessionId: DEVELOPER, label: 'Developer', role: 'developer' },
         { sessionId: MISSING_CHILD, label: 'Stored Missing', role: 'tester' },
@@ -315,12 +334,51 @@ describe('role-team Session menu and dialog wiring', () => {
     expect(b.notify).toHaveBeenLastCalledWith('Could not load role assignments: manage string error', false)
 
     b.listAssignments.mockResolvedValue({ ok: true, value: assignments })
-    b.list.set(sessionState(baseRows().filter(row => row.id !== ROUTER_A)))
+    b.list.set(sessionState(baseRows().filter(row => row.id !== COORDINATOR_A)))
     await manage()
     expect(b.notify).toHaveBeenLastCalledWith('The role session is no longer available.', false)
     b.list.set(sessionState(baseRows().map(row =>
-      row.id === ROUTER_A ? session(ROUTER_A, 'standard', 'Router A') : row)))
+      row.id === COORDINATOR_A ? session(COORDINATOR_A, 'standard', 'Coordinator A') : row)))
     await manage()
     expect(b.notify).toHaveBeenLastCalledWith('The role session is no longer available.', false)
+  })
+
+  it('keeps assignment and management dialogs within one Workspace', async () => {
+    const b = await bench(baseRows())
+    b.workspaces.set({
+      archivedSessionIds: [],
+      phase: 'ready',
+      items: [
+        {
+          workspaceId: brandString<WorkspaceId>('workspace-a'),
+          sessionIds: [COORDINATOR_A, DEVELOPER, PLAIN, CHANGED, MISSING_CHILD],
+        },
+        {
+          workspaceId: brandString<WorkspaceId>('workspace-b'),
+          sessionIds: [COORDINATOR_B, TESTER, DEVELOPER_TWO],
+        },
+      ],
+    })
+    b.listAssignments.mockResolvedValue({
+      ok: true,
+      value: [
+        assignment(COORDINATOR_A, DEVELOPER, 'developer', 'Developer'),
+        assignment(COORDINATOR_B, TESTER, 'tester', 'Tester'),
+        assignment(COORDINATOR_B, PLAIN, 'developer', 'Cross-Workspace Plain'),
+      ],
+    })
+    const signal = new AbortController().signal
+
+    const assignAction = (await b.contribution.resolve({ sessionId: DEVELOPER, displayTitle: 'Developer' }, signal))[0]!
+    await assignAction.run!()
+    expect(b.dialogInjected().hooks.roleTeamRequest.getSnapshot()).toMatchObject({
+      coordinators: [{ sessionId: COORDINATOR_A, subordinateCount: 1 }],
+    })
+
+    const manageAction = (await b.contribution.resolve({ sessionId: COORDINATOR_B, displayTitle: 'Coordinator B' }, signal))[0]!
+    await manageAction.run!()
+    expect(b.dialogInjected().hooks.roleTeamRequest.getSnapshot()).toMatchObject({
+      subordinates: [{ sessionId: TESTER, role: 'tester' }],
+    })
   })
 })

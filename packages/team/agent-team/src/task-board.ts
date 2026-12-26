@@ -35,7 +35,7 @@ export interface TeamTaskAssignee {
   readonly ownerName?: string
 }
 
-/** Optional behavior for a board backed by a non-subagent root, such as a role-team router. */
+/** Optional behavior for a board backed by a non-subagent root, such as a role-team coordinator. */
 export interface TeamTaskBoardOptions {
   /** Require a saved `team/mode` selection before reads and mutations; defaults to true. */
   readonly requireEnabled?: boolean

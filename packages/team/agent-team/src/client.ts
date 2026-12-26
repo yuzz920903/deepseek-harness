@@ -3,7 +3,7 @@
 export {
   AGENT_TEAM_ROLE_PRESET_ALIAS_PREFIX,
   AGENT_TEAM_ROLE_PRESET_PREFIX,
-  AGENT_TEAM_ROUTER_ROLE,
+  AGENT_TEAM_COORDINATOR_ROLE,
   agentTeamPositionOfRole,
   agentTeamRoleOfPreset,
 } from './role.ts'

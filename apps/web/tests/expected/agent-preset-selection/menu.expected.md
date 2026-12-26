@@ -4,6 +4,6 @@
   - menuitem "PTC mode Includes all Standard mode capabilities. Better suited to tasks that call tools in batches and then filter, organize, deduplicate, count, or summarize the results."
   - menuitem "Minimal mode The agent uses a terminal and image reading, with context compaction. Useful for testing and comparing its basic performance."
   - menuitem "Creator mode Customize DSH through conversation. Let the agent write plugins that add features or UI, or combine tools and prompts to create your own mode."
-  - menuitem "AT-router Main agent. Splits work across attached subagents and integrates their reports."
+  - menuitem "AT-coordinator Main agent. Splits work across attached subagents and integrates their reports."
   - menuitem "AT-developer Subagent. Writes code, adds and runs unit tests, and manages Git commits after tests pass."
   - menuitem "AT-tester Subagent. Handles deployment, CI/CD, and integration testing."

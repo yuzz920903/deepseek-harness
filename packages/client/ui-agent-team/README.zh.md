@@ -1,5 +1,5 @@
 ---
-description: "在 Web UI 中查看共享任务并管理路由会话的角色挂载。"
+description: "在 Web UI 中查看共享任务并管理 coordinator 会话的角色挂载。"
 kind: "package-reference"
 ---
 
@@ -41,9 +41,9 @@ Chat 隐藏历史 `/team on` 和 `/team off` 记录中尚未完成或执行成�
 
 ### 挂载角色会话
 
-使用 AT 预设的新建空白会话会在新建会话行的预设芯片旁显示**关联 Agent**下拉框。`AT-router` 菜单列出非空白且未关联的 AT 子 Agent 会话供多选；子 Agent 菜单列出非空白 AT router 会话供单选。点击确定会调用 `assignSubordinate`，发送首条用户消息（英文为 `Linked to {names}.`，中文为 `已关联到{names}会话`）以完成会话创建；消息失败时会回滚关联。点击其他位置只关闭菜单，会话仍为空白时下拉框继续保留并可再次打开。自行发送消息后会话开始，下拉框消失；后续修改使用会话右键菜单。已归档会话不会出现在选择器中。
+使用 AT 预设的新建空白会话会在新建会话行的预设芯片旁显示**关联 Agent**下拉框。`AT-coordinator` 菜单列出非空白且未关联的 AT 子 Agent 会话供多选；子 Agent 菜单列出非空白 AT coordinator 会话供单选。工作区成员关系加载完成后，选择器只列出当前会话所在工作区内的会话。点击确定会调用 `assignSubordinate`，发送首条用户消息（英文为 `Linked to {names}.`，中文为 `已关联到{names}会话`）以完成会话创建；消息失败时会回滚关联。点击其他位置只关闭菜单，会话仍为空白时下拉框继续保留并可再次打开。自行发送消息后会话开始，下拉框消失；后续修改使用会话右键菜单。已归档会话不会出现在选择器中。
 
-普通 AT 会话通过会话右键菜单进行后续角色团队管理。右键子 Agent 会打开**挂载到router**，列出当前会话列表中未归档的路由会话及其已挂载数量，调用 `assignSubordinate(routerId, childId)` 保存，并为已有关系提供**解除挂载**。右键 router 会打开**管理团队角色**，列出其已挂载会话，并允许逐项解除而不关闭对话框。两个对话框在失败时保留错误供重试，并在保存期间禁用修改操作。只有当前 peer 可以调用 `agentTeamRoles/listAssignments` 时才显示这些控件；Host 仍强制每个子 Agent 最多有一个 router 且 router 不能成为下属。对话框只选择已有对等会话，不创建会话、不修改预设，也不建立嵌套 router。
+普通 AT 会话通过会话右键菜单进行后续角色团队管理。右键子 Agent 会打开**挂载到 coordinator**，列出同一工作区内未归档的 coordinator 会话及其已挂载数量，调用 `assignSubordinate(coordinatorId, childId)` 保存，并为已有关系提供**解除挂载**。右键 coordinator 会打开**管理团队角色**，列出其已挂载会话，并允许逐项解除而不关闭对话框。两个对话框在失败时保留错误供重试，并在保存期间禁用修改操作。只有当前 peer 可以调用 `agentTeamRoles/listAssignments` 时才显示这些控件；Host 仍强制每个子 Agent 最多有一个 coordinator、工作区成员关系一致且 coordinator 不能成为下属。对话框只选择已有对等会话，不创建会话、不修改预设，也不建立嵌套 coordinator。
 
 -----
 
@@ -53,7 +53,7 @@ Chat 隐藏历史 `/team on` 和 `/team off` 记录中尚未完成或执行成�
 <details>
 <summary>实现细节——点击展开</summary>
 
-Client export 通过 Cordis effect 注册语言字典、`sessionPanelActivities` 活动（`id: 'shared-tasks'`、`order: 250`、`showOnIsland: false`）、按键注册的 `conversation.session.panel.activity.item.content` slot、模型菜单 slot，以及在 `remoteAccess` 允许 `agentTeamRoles/listAssignments` 时注册的 `conversation.hero.options` 关联菜单、会话右键菜单贡献和 `shell.overlay` 对话框。关联控制器缓存关联，读取可选的 Workspace 归档集合以隐藏已归档对等会话，并从缓存中移除已归档关联。菜单只为尚无关联的空白 AT 会话渲染。它不挂载 Remote namespace。[模型菜单](../ui-model-selection/README.zh.md#use-this-package)负责面板导航和焦点返回；Team 通过 `conversation.input.model.teamIcon` 提供触发按钮图标、通过 `conversation.input.model.options` 提供一级摘要，并通过 `conversation.input.model.pane` 的 `agent-team` 键提供设置内容。销毁插件 fiber 会移除这些注册。
+Client export 通过 Cordis effect 注册语言字典、`sessionPanelActivities` 活动（`id: 'shared-tasks'`、`order: 250`、`showOnIsland: false`）、按键注册的 `conversation.session.panel.activity.item.content` slot、模型菜单 slot，以及在 `remoteAccess` 允许 `agentTeamRoles/listAssignments` 时注册的 `conversation.hero.options` 关联菜单、会话右键菜单贡献和 `shell.overlay` 对话框。关联控制器缓存关联，读取可选的工作区成员关系与归档状态，使关联限定在同一工作区内并隐藏已归档对等会话，同时从缓存中移除已归档关联。菜单只为尚无关联的空白 AT 会话渲染。它不挂载 Remote namespace。[模型菜单](../ui-model-selection/README.zh.md#use-this-package)负责面板导航和焦点返回；Team 通过 `conversation.input.model.teamIcon` 提供触发按钮图标、通过 `conversation.input.model.options` 提供一级摘要，并通过 `conversation.input.model.pane` 的 `agent-team` 键提供设置内容。销毁插件 fiber 会移除这些注册。
 
 会话面板负责 `shared-tasks` 活动分栏的显示、分组、折叠、滚动和关闭。该活动从 `ctx.sessions` 读取当前 Session 的 `agentTeam` 投影，并在启用时将未删除的任务和任何投影错误投影为 `SessionPanelActivityItem` 行；`TeamTaskContent` 通过 `useProjection('agentTeam')` 读取同一投影。任务 ID、依赖、准备状态、写入范围及其提示仍保留在任务数据中，但不作为详情字段显示。
 
@@ -62,7 +62,7 @@ Client export 通过 Cordis effect 注册语言字典、`sessionPanelActivities`
 | 文件 | 职责 |
 |---|---|
 | [`src/client/mount.ts`](src/client/mount.ts) | 语言字典、会话面板分栏、模型菜单和角色团队菜单注册 |
-| [`src/client/RoleTeamDialog.tsx`](src/client/RoleTeamDialog.tsx) | 路由会话挂载与角色团队管理对话框 |
+| [`src/client/RoleTeamDialog.tsx`](src/client/RoleTeamDialog.tsx) | coordinator 会话挂载与角色团队管理对话框 |
 | [`src/client/RoleTeamLink.tsx`](src/client/RoleTeamLink.tsx) | 新建会话关联下拉框 |
 | [`src/client/role-team-link.ts`](src/client/role-team-link.ts) | 关联选项过滤、关联缓存、归档过滤与确认事务 |
 | [`src/client/RoleTeamLink.module.css`](src/client/RoleTeamLink.module.css) | 关联下拉框布局与菜单标签样式 |
@@ -98,7 +98,7 @@ Client export 通过 Cordis effect 注册语言字典、`sessionPanelActivities`
 
 - **无邮箱时间线** — 面板显示任务，不显示消息。
 - **没有 lifecycle 控制**——角色 UI 不能创建对等会话、删除会话或中断队友；在会话菜单中归档会话会将其移出团队上下文，write scope 仍只是提示性 metadata。
-- **关联只选择已有对等会话**——确认新建会话关联下拉框只会发送首条消息以完成当前空白会话；下拉框与对话框从不修改预设，也不会嵌套 router。
+- **关联只选择已有对等会话**——确认新建会话关联下拉框只会发送首条消息以完成当前空白会话；下拉框与对话框从不修改预设，也不会嵌套 coordinator。
 
 <a id="dev-note"></a>
 ### 开发备注

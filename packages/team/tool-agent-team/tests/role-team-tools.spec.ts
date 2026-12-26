@@ -96,28 +96,28 @@ function fakeAgent(id: string): Agent {
 describe('role-team model tools', () => {
   it('exposes team_send_message and both sides of the team context only after assignment', async () => {
     const ctx = await setup()
-    const router = await createAgent(ctx, 'tool-router', 'agent-team-router')
+    const coordinator = await createAgent(ctx, 'tool-coordinator', 'agent-team-coordinator')
     const developer = await createAgent(ctx, 'tool-developer', 'agent-team-developer')
     const before = await assembly(ctx, developer)
     expect(before.tools.map(tool => tool.name)).not.toContain('team_send_message')
     expect(before.tools.map(tool => tool.name)).toContain('team_list_role_sessions')
     expect(renderContextSnapshot(before)).toContain('No main agent is attached')
 
-    await ctx.agentTeamRoles.assignSubordinate(router.id, developer.id)
+    await ctx.agentTeamRoles.assignSubordinate(coordinator.id, developer.id)
 
     await vi.waitFor(async () => {
-      const routerRequest = await assembly(ctx, router)
+      const coordinatorRequest = await assembly(ctx, coordinator)
       const developerRequest = await assembly(ctx, developer)
-      expect(routerRequest.tools.map(tool => tool.name)).toContain('team_send_message')
+      expect(coordinatorRequest.tools.map(tool => tool.name)).toContain('team_send_message')
       expect(developerRequest.tools.map(tool => tool.name)).toContain('team_send_message')
-      expect(renderContextSnapshot(routerRequest)).toContain('role: developer')
-      expect(renderContextSnapshot(developerRequest)).toContain(router.id)
+      expect(renderContextSnapshot(coordinatorRequest)).toContain('role: developer')
+      expect(renderContextSnapshot(developerRequest)).toContain(coordinator.id)
     })
   })
 
   it('lists other role sessions through team_list_role_sessions', async () => {
     const ctx = await setup()
-    const router = await createAgent(ctx, 'list-router', 'agent-team-router')
+    const coordinator = await createAgent(ctx, 'list-coordinator', 'agent-team-coordinator')
     const developer = await createAgent(ctx, 'list-developer', 'agent-team-developer')
     await createAgent(ctx, 'list-plain', 'standard')
 
@@ -126,8 +126,8 @@ describe('role-team model tools', () => {
       name: 'team_list_role_sessions',
       arguments: {},
       signal: new AbortController().signal,
-      agent: router,
-      toolStep: ToolStep.capture(ctx.tools, router),
+      agent: coordinator,
+      toolStep: ToolStep.capture(ctx.tools, coordinator),
     })
     expect(result.isError).toBe(false)
     expect(result.content).toHaveLength(1)
@@ -137,21 +137,21 @@ describe('role-team model tools', () => {
     expect(JSON.stringify(result.content)).not.toContain('list-plain')
   })
 
-  it('routes a router tool call into the subordinate inbox', async () => {
+  it('delivers a coordinator tool call into the subordinate inbox', async () => {
     const ctx = await setup()
-    const router = await createAgent(ctx, 'call-router', 'agent-team-router')
+    const coordinator = await createAgent(ctx, 'call-coordinator', 'agent-team-coordinator')
     const developer = await createAgent(ctx, 'call-developer', 'agent-team-developer')
-    await ctx.agentTeamRoles.assignSubordinate(router.id, developer.id)
+    await ctx.agentTeamRoles.assignSubordinate(coordinator.id, developer.id)
     await vi.waitFor(async () => {
-      expect((await assembly(ctx, router)).tools.map(tool => tool.name)).toContain('team_send_message')
+      expect((await assembly(ctx, coordinator)).tools.map(tool => tool.name)).toContain('team_send_message')
     })
     const result = await executeToolFixture(ctx, {
       callId: brandString<ToolCallId>('role-team-call'),
       name: 'team_send_message',
       arguments: { session_id: developer.id, message: 'Implement the feature.' },
       signal: new AbortController().signal,
-      agent: router,
-      toolStep: ToolStep.capture(ctx.tools, router),
+      agent: coordinator,
+      toolStep: ToolStep.capture(ctx.tools, coordinator),
     })
     expect(result.isError).toBe(false)
     expect(result.content).toHaveLength(1)
@@ -160,11 +160,11 @@ describe('role-team model tools', () => {
     expect(sent?.type === 'text' ? sent.text : '').toContain('message_id')
   })
 
-  it('routes a subordinate tool call to its router when session_id is omitted', async () => {
+  it('delivers a subordinate tool call to its coordinator when session_id is omitted', async () => {
     const ctx = await setup()
-    const router = await createAgent(ctx, 'reply-router', 'agent-team-router')
+    const coordinator = await createAgent(ctx, 'reply-coordinator', 'agent-team-coordinator')
     const developer = await createAgent(ctx, 'reply-developer', 'agent-team-developer')
-    await ctx.agentTeamRoles.assignSubordinate(router.id, developer.id)
+    await ctx.agentTeamRoles.assignSubordinate(coordinator.id, developer.id)
     await vi.waitFor(async () => {
       expect((await assembly(ctx, developer)).tools.map(tool => tool.name)).toContain('team_send_message')
     })
@@ -178,7 +178,7 @@ describe('role-team model tools', () => {
     })
     expect(result.isError).toBe(false)
     await vi.waitFor(() => {
-      const delivered = router.session.snapshotEvents().some(event =>
+      const delivered = coordinator.session.snapshotEvents().some(event =>
         event.type === 'user/message'
         && event.data.source.kind === 'agent-message'
         && event.data.source.senderSessionId === developer.id)
@@ -188,20 +188,20 @@ describe('role-team model tools', () => {
 
   it('targets the remaining member of a role after removal and fails when the role is absent', async () => {
     const ctx = await setup()
-    const router = await createAgent(ctx, 'role-target-router', 'agent-team-router')
+    const coordinator = await createAgent(ctx, 'role-target-coordinator', 'agent-team-coordinator')
     const developerA = await createAgent(ctx, 'role-target-developer-a', 'agent-team-developer')
     const developerB = await createAgent(ctx, 'role-target-developer-b', 'agent-team-developer')
     const tester = await createAgent(ctx, 'role-target-tester', 'agent-team-tester')
-    await ctx.agentTeamRoles.assignSubordinate(router.id, developerA.id)
-    await ctx.agentTeamRoles.assignSubordinate(router.id, developerB.id)
-    await ctx.agentTeamRoles.assignSubordinate(router.id, tester.id)
+    await ctx.agentTeamRoles.assignSubordinate(coordinator.id, developerA.id)
+    await ctx.agentTeamRoles.assignSubordinate(coordinator.id, developerB.id)
+    await ctx.agentTeamRoles.assignSubordinate(coordinator.id, tester.id)
     const call = (args: Record<string, unknown>) => executeToolFixture(ctx, {
       callId: brandString<ToolCallId>(`role-target-${String(args.role)}`),
       name: 'team_send_message',
       arguments: args,
       signal: new AbortController().signal,
-      agent: router,
-      toolStep: ToolStep.capture(ctx.tools, router),
+      agent: coordinator,
+      toolStep: ToolStep.capture(ctx.tools, coordinator),
     })
 
     const ambiguous = await call({ role: 'developer', message: 'Implement the change.' })
@@ -214,32 +214,33 @@ describe('role-team model tools', () => {
       const deliveredToRemaining = developerA.session.snapshotEvents().some(event =>
         event.type === 'user/message'
         && event.data.source.kind === 'agent-message'
-        && event.data.source.senderSessionId === router.id)
+        && event.data.source.senderSessionId === coordinator.id)
       expect(deliveredToRemaining).toBe(true)
     })
 
     await ctx.agentTeamRoles.unassignSubordinate(tester.id)
     const missing = await call({ role: 'tester', message: 'Run integration tests.' })
     expect(missing.isError && missing.error.info?.code).toBe('TEAM_ROLE_UNAVAILABLE')
-    const context = renderContextSnapshot(await assembly(ctx, router))
+    const context = renderContextSnapshot(await assembly(ctx, coordinator))
     expect(context).toContain('role: developer')
     expect(context).not.toContain('role: tester')
   })
 
-  it('updates router context and missing-role errors when a subordinate is archived', async () => {
+  it('updates coordinator context and missing-role errors when a subordinate is archived', async () => {
     const ctx = await setup()
     const archived = new Set<SessionId>()
     ctx.provide('workspaceRegistry', {
       get archivedSessionIds() { return [...archived] },
+      resolveBySession: () => undefined,
     } as never)
-    const router = await createAgent(ctx, 'archived-target-router', 'agent-team-router')
+    const coordinator = await createAgent(ctx, 'archived-target-coordinator', 'agent-team-coordinator')
     const developer = await createAgent(ctx, 'archived-target-developer', 'agent-team-developer')
     const tester = await createAgent(ctx, 'archived-target-tester', 'agent-team-tester')
-    await ctx.agentTeamRoles.assignSubordinate(router.id, developer.id)
-    await ctx.agentTeamRoles.assignSubordinate(router.id, tester.id)
+    await ctx.agentTeamRoles.assignSubordinate(coordinator.id, developer.id)
+    await ctx.agentTeamRoles.assignSubordinate(coordinator.id, tester.id)
 
     archived.add(developer.id)
-    const context = renderContextSnapshot(await assembly(ctx, router))
+    const context = renderContextSnapshot(await assembly(ctx, coordinator))
     expect(context).toContain('Current attached subagents')
     expect(context).toContain('role: tester')
     expect(context).not.toContain(developer.id)
@@ -249,8 +250,8 @@ describe('role-team model tools', () => {
       name: 'team_send_message',
       arguments: { role: 'developer', message: 'Implement the change.' },
       signal: new AbortController().signal,
-      agent: router,
-      toolStep: ToolStep.capture(ctx.tools, router),
+      agent: coordinator,
+      toolStep: ToolStep.capture(ctx.tools, coordinator),
     })
     expect(missing.isError && missing.error.info?.code).toBe('TEAM_ROLE_UNAVAILABLE')
     const delivered = await executeToolFixture(ctx, {
@@ -258,8 +259,8 @@ describe('role-team model tools', () => {
       name: 'team_send_message',
       arguments: { role: 'tester', message: 'Run integration tests.' },
       signal: new AbortController().signal,
-      agent: router,
-      toolStep: ToolStep.capture(ctx.tools, router),
+      agent: coordinator,
+      toolStep: ToolStep.capture(ctx.tools, coordinator),
     })
     expect(delivered.isError).toBe(false)
   })
@@ -270,19 +271,19 @@ describe('role-team model tools', () => {
     await mountAgentLoopTestDependencies(bare, { systemPrompt: { personaPrefix: '' } })
     registerRoleTeamContext(bare)
 
-    const unassignedRouter = fakeAgent('bare-router')
+    const unassignedCoordinator = fakeAgent('bare-coordinator')
     const developer = fakeAgent('bare-developer')
     expect(hasRoleTeamChannel(bare, undefined)).toBe(false)
-    expect(hasRoleTeamChannel(bare, unassignedRouter)).toBe(false)
+    expect(hasRoleTeamChannel(bare, unassignedCoordinator)).toBe(false)
     expect(isRoleTeamSession(bare, undefined)).toBe(false)
     expect(isRoleTeamSession(bare, developer)).toBe(false)
     expect(renderContextSnapshot(await bare.systemPrompt.assemble())).toBe('')
     expect(renderContextSnapshot(await bare.systemPrompt.assemble({ agent: developer }))).toBe('')
 
     const teams = new Map<SessionId, RoleTeamContext | undefined>([
-      [unassignedRouter.id, { role: 'router', subordinates: [] }],
-      [brandString<SessionId>('empty-cap-router'), {
-        role: 'router',
+      [unassignedCoordinator.id, { role: 'coordinator', subordinates: [] }],
+      [brandString<SessionId>('empty-cap-coordinator'), {
+        role: 'coordinator',
         subordinates: [{
           sessionId: brandString<SessionId>('empty-cap-child'),
           role: 'developer',
@@ -293,7 +294,7 @@ describe('role-team model tools', () => {
       [developer.id, { role: 'developer', subordinates: [] }],
       [brandString<SessionId>('no-cap-developer'), {
         role: 'developer',
-        leader: { sessionId: brandString<SessionId>('leader'), role: 'router', label: 'Router' },
+        leader: { sessionId: brandString<SessionId>('leader'), role: 'coordinator', label: 'Coordinator' },
         subordinates: [],
       }],
       [brandString<SessionId>('plain'), undefined],
@@ -302,26 +303,26 @@ describe('role-team model tools', () => {
       roleTeamOf: (agent: Agent) => teams.get(agent.id),
     } as never)
 
-    expect(hasRoleTeamChannel(bare, unassignedRouter)).toBe(false)
-    expect(hasRoleTeamChannel(bare, fakeAgent('empty-cap-router'))).toBe(true)
+    expect(hasRoleTeamChannel(bare, unassignedCoordinator)).toBe(false)
+    expect(hasRoleTeamChannel(bare, fakeAgent('empty-cap-coordinator'))).toBe(true)
     expect(isRoleTeamSession(bare, developer)).toBe(true)
 
-    const routerNone = renderContextSnapshot(await bare.systemPrompt.assemble({ agent: unassignedRouter }))
-    expect(routerNone).toContain('No subagents are currently attached')
-    const routerWithChild = renderContextSnapshot(await bare.systemPrompt.assemble({ agent: fakeAgent('empty-cap-router') }))
-    expect(routerWithChild).toContain('Current attached subagents')
-    expect(routerWithChild).not.toContain('capabilities:')
+    const coordinatorNone = renderContextSnapshot(await bare.systemPrompt.assemble({ agent: unassignedCoordinator }))
+    expect(coordinatorNone).toContain('No subagents are currently attached')
+    const coordinatorWithChild = renderContextSnapshot(await bare.systemPrompt.assemble({ agent: fakeAgent('empty-cap-coordinator') }))
+    expect(coordinatorWithChild).toContain('Current attached subagents')
+    expect(coordinatorWithChild).not.toContain('capabilities:')
     const developerNoLeader = renderContextSnapshot(await bare.systemPrompt.assemble({ agent: developer }))
     expect(developerNoLeader).toContain('No main agent is attached')
     const developerNoCap = renderContextSnapshot(await bare.systemPrompt.assemble({ agent: fakeAgent('no-cap-developer') }))
-    expect(developerNoCap).toContain('Your main agent: "Router"')
+    expect(developerNoCap).toContain('Your main agent: "Coordinator"')
     expect(developerNoCap).not.toContain('capabilities:')
     expect(renderContextSnapshot(await bare.systemPrompt.assemble({ agent: fakeAgent('plain') }))).toBe('')
   })
 
   it('shares the role task board and typed reports through the role tools', async () => {
     const ctx = await setup()
-    const router = await createAgent(ctx, 'coord-router', 'agent-team-router')
+    const coordinator = await createAgent(ctx, 'coord-coordinator', 'agent-team-coordinator')
     const developer = await createAgent(ctx, 'coord-developer', 'agent-team-developer')
     const tester = await createAgent(ctx, 'coord-tester', 'agent-team-tester')
     const unassigned = await createAgent(ctx, 'coord-unassigned', 'agent-team-developer')
@@ -340,21 +341,21 @@ describe('role-team model tools', () => {
       return JSON.parse(text) as Record<string, unknown>
     }
 
-    const routerBefore = await assembly(ctx, router)
-    expect(routerBefore.tools.map(tool => tool.name)).toEqual(expect.arrayContaining([
+    const coordinatorBefore = await assembly(ctx, coordinator)
+    expect(coordinatorBefore.tools.map(tool => tool.name)).toEqual(expect.arrayContaining([
       'team_task_create',
       'team_task_list',
       'team_task_get',
       'team_task_update',
       'team_list_role_sessions',
     ]))
-    expect(routerBefore.tools.map(tool => tool.name)).not.toContain('team_report')
-    expect(renderPrompt(routerBefore)).toContain('router-led role team')
+    expect(coordinatorBefore.tools.map(tool => tool.name)).not.toContain('team_report')
+    expect(renderPrompt(coordinatorBefore)).toContain('coordinator-led role team')
     const developerBefore = await assembly(ctx, developer)
     expect(developerBefore.tools.map(tool => tool.name)).toEqual(['team_list_role_sessions'])
 
-    await ctx.agentTeamRoles.assignSubordinate(router.id, developer.id)
-    await ctx.agentTeamRoles.assignSubordinate(router.id, tester.id)
+    await ctx.agentTeamRoles.assignSubordinate(coordinator.id, developer.id)
+    await ctx.agentTeamRoles.assignSubordinate(coordinator.id, tester.id)
     await vi.waitFor(async () => {
       const names = (await assembly(ctx, developer)).tools.map(tool => tool.name)
       expect(names).toEqual(expect.arrayContaining([
@@ -373,7 +374,7 @@ describe('role-team model tools', () => {
       subject: 'Implement retry policy',
       description: 'Add backoff and unit tests.',
       write_scopes: ['src/retry'],
-    }, router)
+    }, coordinator)
     expect(createdResult.isError).toBe(false)
     const created = valueOf(createdResult)
     expect(created).toMatchObject({ id: 'task-1', revision: 1, status: 'pending' })
@@ -385,7 +386,7 @@ describe('role-team model tools', () => {
       action: 'claim',
     }, developer))
     expect(claimed).toMatchObject({ owner: 'developer', status: 'in_progress' })
-    const listed = valueOf(await call('team_task_list', { owner: 'tester' }, router))
+    const listed = valueOf(await call('team_task_list', { owner: 'tester' }, coordinator))
     expect(listed).toEqual({ tasks: [] })
 
     const assigned = valueOf(await call('team_task_update', {
@@ -393,9 +394,9 @@ describe('role-team model tools', () => {
       expected_revision: 2,
       action: 'reassign',
       owner: 'tester',
-    }, router))
+    }, coordinator))
     expect(assigned).toMatchObject({ owner: 'tester', status: 'in_progress' })
-    const testerList = valueOf(await call('team_task_list', { owner: 'tester' }, router))
+    const testerList = valueOf(await call('team_task_list', { owner: 'tester' }, coordinator))
     expect(testerList).toMatchObject({ tasks: [{ id: 'task-1', owner: 'tester' }] })
     const completed = valueOf(await call('team_task_update', {
       task_id: 'task-1',
@@ -419,13 +420,13 @@ describe('role-team model tools', () => {
     expect(reportedResult.isError).toBe(false)
     expect(valueOf(reportedResult)).toEqual({ report_id: 'report-1', state: 'ready' })
     await vi.waitFor(() => {
-      expect(router.session.snapshotEvents().some(event =>
+      expect(coordinator.session.snapshotEvents().some(event =>
         event.type === 'user/message'
         && event.data.source.kind === 'agent-message'
         && event.data.source.senderSessionId === developer.id
         && event.data.content.some(block => block.type === 'text' && block.text.includes('"report_id":"report-1"')))).toBe(true)
     })
-    const directory = valueOf(await call('team_list_role_sessions', {}, router))
+    const directory = valueOf(await call('team_list_role_sessions', {}, coordinator))
     const sessions = directory.sessions as Array<Record<string, unknown>>
     expect(sessions.find(session => session.session_id === developer.id)).toMatchObject({
       status: 'idle',
@@ -485,7 +486,7 @@ describe('role-team model tools', () => {
           role: 'tester',
           label: 'B',
           capabilities: 'Runs integration tests.',
-          leaderId: brandString<SessionId>('listed-router'),
+          leaderId: brandString<SessionId>('listed-coordinator'),
         },
       ]),
       sendMessage: vi.fn(async () => 'message-id'),
@@ -503,7 +504,7 @@ describe('role-team model tools', () => {
           role: 'tester',
           label: 'B',
           capabilities: 'Runs integration tests.',
-          leader_session_id: 'listed-router',
+          leader_session_id: 'listed-coordinator',
         },
       ],
     })

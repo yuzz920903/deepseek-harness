@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "智能体团队协作",
-    "description": "查看共享任务并管理路由会话的角色挂载。"
+    "description": "查看共享任务并管理 Coordinator 会话的角色关联。"
   }
 }

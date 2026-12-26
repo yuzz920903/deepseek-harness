@@ -61,7 +61,7 @@ export const presetParityExceptions: Readonly<Record<string, readonly ParityExce
   ptc: graphicalContext,
   minimal: [],
   cordis: graphicalContext,
-  'agent-team-router': graphicalContext,
+  'agent-team-coordinator': graphicalContext,
   'agent-team-developer': graphicalContext,
   'agent-team-tester': graphicalContext,
 }

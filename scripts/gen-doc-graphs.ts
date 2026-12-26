@@ -1097,10 +1097,10 @@ const SERVICE_ROLES: ServiceRole[] = [
   {
     key: 'agentTeamRoles',
     pkg: 'agent-team',
-    title: 'Router-led role team',
+    title: 'Coordinator-led role team',
     mode: 'core',
     consumers: ['tool-agent-team', 'client-ui-agent-team'],
-    note: 'Stores router-to-subordinate associations, exposes role relationships to model context, and delivers messages between ordinary role Sessions.',
+    note: 'Stores coordinator-to-subordinate associations, exposes role relationships to model context, and delivers messages between ordinary role Sessions.',
   },
   {
     key: 'claudeCodeMods',

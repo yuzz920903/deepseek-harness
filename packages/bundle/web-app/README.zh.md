@@ -31,7 +31,7 @@ kind: "package-bundle"
 
 启动 GUI、打开浏览器，然后开始与 agent（智能体）对话。flag 用于微调本次调用。
 
-[Agent Teams UI](../../client/ui-agent-team/README.zh.md) 随本 bundle 加载。在模型与推理等级菜单中按 Session 开启；通过 Subagent 控件打开成员树，下方显示共享任务；会话右键菜单可将普通角色会话挂载到 router。
+[Agent Teams UI](../../client/ui-agent-team/README.zh.md) 随本 bundle 加载。在模型与推理等级菜单中按 Session 开启；通过 Subagent 控件打开成员树，下方显示共享任务；会话右键菜单可将普通角色会话挂载到 coordinator。
 
 ### 启动 Web GUI
 
@@ -54,7 +54,7 @@ dsh --profile web --no-open --port 8080
 
 `minimal` agent preset 使用持久 Shell、`read_image` 工具和固定 persona，支持自动历史压缩以及会话空闲时的 `/compact` 命令。它复用 Host token meter，并拥有隔离的压缩后端。[压缩配置与保留策略](../../compaction/compaction-basic/README.zh.md#use-this-package) 沿用现有后端。图片读取复用 Host 文件系统和附件存储，要求模型支持图片输入；不加载文本读取、写入和编辑工具。
 
-随发行版交付的 `AT-router`（`agent-team-router`）、`AT-developer`（`agent-team-developer`）与 `AT-tester`（`agent-team-tester`）三个预设组成手动关联的角色群。新建空白 AT 会话会在新建会话行的预设芯片旁显示关联下拉框：router 选择未关联的 AT 子 Agent，子 Agent 选择一个 AT router，确认后先建立关联，再发送首条用户消息完成创建。点击其他位置只关闭菜单；用户发送消息开始会话后，下拉框消失。router 读取文件、拆分工作、向已挂载会话分发任务并整合回复；developer 编写代码与单元测试，并在测试通过后提交 Git；tester 负责部署、CI/CD 与集成测试。会话右键菜单管理已有关系，Team 角色工具让普通角色会话互相发现，并向其 router 或直接下属发送消息。
+随发行版交付的 `AT-coordinator`（`agent-team-coordinator`）、`AT-developer`（`agent-team-developer`）与 `AT-tester`（`agent-team-tester`）三个预设组成手动关联的角色群。新建空白 AT 会话会在新建会话行的预设芯片旁显示关联下拉框：coordinator 选择未关联的 AT 子 Agent，子 Agent 选择一个 AT coordinator，确认后先建立关联，再发送首条用户消息完成创建。点击其他位置只关闭菜单；用户发送消息开始会话后，下拉框消失。coordinator 理解需求、拆分工作、向已挂载会话分发任务并整合回复；developer 编写代码与单元测试，并在测试通过后提交 Git；tester 负责部署、CI/CD 与集成测试。关联与选择限定在同一工作区内。会话右键菜单管理已有关系，Team 角色工具让普通角色会话互相发现，并向其 coordinator 或直接下属发送消息。
 
 `--host` 与 `--port` 配置监听器；`--tls-cert` 与 `--tls-key` 让它直接提供 HTTPS；`--public-url` 指定 GUI 在剥离前缀的代理之后对外公告的公开 HTTP(S) 根，`--trusted-host` 则添加更多被接受的 authority。这些都在[监听、信任与公开部署](#public-deployments)中说明，而这些 flag 设置的 `tls` 字段记录在[载体的配置](../../../docs/subsystems/web-server.zh.md#config)中：
 
@@ -140,7 +140,7 @@ URL 行与浏览器交接都是就绪信号：监督方一观察到该行就发�
 | [`src/public-url.ts`](src/public-url.ts) | 公告根的校验与尾斜杠归一化；供本地导入的叶子模块，不属于包 API |
 | [`src/startup.ts`](src/startup.ts) | `web-startup` 提供方：`--host`、`--port`、`--tls-cert`、`--tls-key`、`--public-url`、`--trusted-host`、`--no-open`、`--help` |
 | [`cordis.patch.yml`](cordis.patch.yml) | Web patch：重述的基础值、Web 宿主行、浏览器名录、preset 注册表 |
-| [`presets/`](presets) | 每个随发行版交付的 preset（`standard`、`chat`、`ptc`、`minimal`、`cordis`、`agent-team-router`、`agent-team-developer`、`agent-team-tester`）各一条 `@deepseek-ai/dsh-agent-preset` 声明，各自一个补丁文件；修改后用 `pnpm run gen-sdk-preset-patches` 刷新 [`sdk-preset` profile](../sdk-preset/README.zh.md) 交付的拷贝 |
+| [`presets/`](presets) | 每个随发行版交付的 preset（`standard`、`chat`、`ptc`、`minimal`、`cordis`、`agent-team-coordinator`、`agent-team-developer`、`agent-team-tester`）各一条 `@deepseek-ai/dsh-agent-preset` 声明，各自一个补丁文件；修改后用 `pnpm run gen-sdk-preset-patches` 刷新 [`sdk-preset` profile](../sdk-preset/README.zh.md) 交付的拷贝 |
 | [`tests/web-app.spec.ts`](tests/web-app.spec.ts) | dist index 锚定、公告 URL 发布与警告、bash 变量 |
 | [`tests/startup.spec.ts`](tests/startup.spec.ts) | 在真实 Loader 树上的命令行解析 |
 | [`tests/public-url.spec.ts`](tests/public-url.spec.ts) | 公告根的解析与归一化 |
@@ -183,15 +183,15 @@ preset 提供一条目录项。没有其他 skill 的会话还会收到目录的
 
 #### 模型看到什么
 
-`AT-router` 预设使用主 Agent 角色设定，并提供只读文件与搜索工具。`AT-developer` 和 `AT-tester` 预设使用子 Agent 角色设定，并提供代码、Shell、工作区搜索、后台任务、压缩与 Web 工具。每个普通 AT 角色会话收到的运行时上下文都说明其角色与当前直接关系；router 只看到当前已挂载的子 Agent，缺少所需角色时必须报错而不是自行代做，子 Agent 则显示其 router。直接关系会额外提供 `team_send_message`：router 通过 `session_id` 或唯一的 `role` 指定一个直接下属，角色缺失或存在多个匹配时失败。每个 router 与已挂载下属通过 `team_task_*` 共享 router Session 的任务板，已挂载下属通过 `team_report` 提交类型化进度或结果；决策报告立即送达 router，`progress` 只更新路由卡片。归档会话会将其从当前团队上下文中移除。每个角色会话都可以通过 `team_list_role_sessions` 列出角色群及其实时状态与最新报告。
+`AT-coordinator`、`AT-developer` 和 `AT-tester` 预设都保留标准 coding agent 工具集，区别在于 persona、角色上下文与角色工具。每个普通 AT 角色会话收到的运行时上下文都说明其角色与当前同工作区直接关系；coordinator 只看到当前已挂载的子 Agent，缺少所需角色时必须报错而不是自行代做，子 Agent 则显示其 coordinator。直接关系会额外提供 `team_send_message`：coordinator 通过 `session_id` 或唯一的 `role` 指定一个直接下属，角色缺失或存在多个匹配时失败。每个 coordinator 与已挂载下属通过 `team_task_*` 共享 coordinator Session 的任务板，已挂载下属通过 `team_report` 提交类型化进度或结果；决策报告立即送达 coordinator，`progress` 只更新报告卡片。归档会话会将其从当前团队上下文中移除，不同工作区之间的关联会被隐藏且不可用。每个角色会话都可以通过 `team_list_role_sessions` 列出同工作区角色群及其实时状态与最新报告。
 
 #### Token 影响
 
-router 预设不包含 Shell 工具，developer 与 tester 预设不包含 subagent、plan、goal 与 document 工具。角色上下文与角色工具随直接成员关系和按需目录结果增长。
+三个预设都携带标准工具集。persona 文本、角色上下文与角色工具随直接成员关系和按需目录结果增长。
 
 #### KV Cache 影响
 
-每个角色预设都有一个稳定的 persona 与工具前缀。挂载、解除或归档某个会话会改变相关 router 与下属会话的运行时上下文快照及 `team_send_message` 可见性，不影响无关会话。
+每个角色预设都有一个稳定的 persona 与工具前缀。挂载、解除、归档或将某个会话移到其他工作区会改变相关 coordinator 与下属会话的运行时上下文快照及 `team_send_message` 可见性，不影响无关会话。
 
 ### 创造模式角色设定
 

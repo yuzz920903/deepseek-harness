@@ -1296,8 +1296,17 @@
   en: 078411ca56aa70cb
   zh: 490bacfbf93e699f
 /session-persistence-event-catalog/resolved-persistence-types/optionalsessionseq:
-  en: 2ed7c7a05f93423a
-  zh: 983d898de4d49b3f
+  en: d445ddab1ee7067a
+  zh: e02f92742f962dbd
+/session-persistence-event-catalog/resolved-persistence-types/persistedteamreportblocker:
+  en: 5103081810c5be7d
+  zh: 49f69871eddf4319
+/session-persistence-event-catalog/resolved-persistence-types/persistedteamreportneededfrom:
+  en: 92657323b471b5d9
+  zh: cef4a468dec6dc63
+/session-persistence-event-catalog/resolved-persistence-types/persistedteamreportsnapshot:
+  en: a33870590996d0f5
+  zh: 3d09acf8921d9f55
 /session-persistence-event-catalog/resolved-persistence-types/pluginreferencesource:
   en: 2f83c9625a58b970
   zh: 8616446adfec2d13
@@ -1413,20 +1422,11 @@
   en: eab67f0080bfc859
   zh: 598a6c78ba3707de
 /session-persistence-event-catalog/resolved-persistence-types/teamreportartifact~2:
-  en: 7cabd92e9bd34643
-  zh: e89df7fd3f04fb59
-/session-persistence-event-catalog/resolved-persistence-types/teamreportblocker:
-  en: 6dac70d0dbbfa364
-  zh: dd68255fc38b6545
+  en: 4c8d388e9275898a
+  zh: 9eec52a02e82546c
 /session-persistence-event-catalog/resolved-persistence-types/teamreportblockerkind:
-  en: e806b466ac80a922
-  zh: 5b3b0bc1dc081258
-/session-persistence-event-catalog/resolved-persistence-types/teamreportneededfrom:
-  en: fe0038a53f531947
-  zh: 80dce7ddb75b73d9
-/session-persistence-event-catalog/resolved-persistence-types/teamreportsnapshot:
-  en: 953238667e5602d8
-  zh: bf13c06abc4faff2
+  en: 1a755be0df79bcb5
+  zh: 5f302ec3e19871f0
 /session-persistence-event-catalog/resolved-persistence-types/teamreportstate:
   en: 1904ac8abbd5b746
   zh: bde15bd46ec08b8a
@@ -2229,8 +2229,8 @@
   en: 516dd0cb78f359a0
   zh: 0ca3864711e1f542
 /session-persistence-event-catalog/resolved-persistence-types/report-teamid-version:
-  en: 73da7f1582f7537e
-  zh: f187f9388dd065a4
+  en: 24271983e4443bf9
+  zh: 0196c1f656e8c954
 /session-persistence-event-catalog/resolved-persistence-types/role-user:
   en: 93a8266b6dabb361
   zh: 4f5b34b805934a1c

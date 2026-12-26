@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { WorkspaceId, WorkspaceSnapshot, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { RoleTeamAssignmentView } from '@deepseek-ai/dsh-agent-team'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
@@ -11,7 +12,7 @@ import {
   RoleTeamLink,
   type RoleTeamLinkProps,
 } from '../src/client/RoleTeamLink.tsx'
-import type { RoleTeamAssignmentsState } from '../src/client/role-team-link.ts'
+import type { RoleTeamAssignmentsState, RoleTeamWorkspaceView } from '../src/client/role-team-link.ts'
 import { zh } from '../src/client/locales.ts'
 
 afterEach(cleanup)
@@ -50,11 +51,24 @@ function assignment(
   return {
     leaderId,
     childId,
-    leaderRole: 'router',
+    leaderRole: 'coordinator',
     leaderLabel: leaderId,
     childRole,
     childLabel: childId,
     attachedAt: 0,
+  }
+}
+
+function workspaceView(workspace: RoleTeamWorkspaceView): WorkspaceView {
+  return {
+    ...workspace,
+    defaultEnvironmentId: brandString<WorkspaceView['defaultEnvironmentId']>(
+      `environment-${workspace.workspaceId}`,
+    ),
+    path: `/home/user/${workspace.workspaceId}`,
+    title: workspace.workspaceId,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
   }
 }
 
@@ -63,6 +77,8 @@ function props(input: {
   readonly sessions: readonly SessionSummary[]
   readonly assignments?: RoleTeamAssignmentsState
   readonly archivedSessionIds?: readonly SessionId[]
+  readonly workspaces?: readonly RoleTeamWorkspaceView[]
+  readonly workspacePhase?: 'pending' | 'ready'
   readonly confirm?: RoleTeamLinkProps['confirm']
   readonly retry?: RoleTeamLinkProps['retry']
 }) {
@@ -81,12 +97,23 @@ function props(input: {
     error: null,
   }
   const archivedSessionIds = input.archivedSessionIds ?? []
+  const workspaces: WorkspaceSnapshot = {
+    archivedSessionIds,
+    pinnedSessionIds: [],
+    state: 'idle',
+    phase: input.workspacePhase ?? 'ready',
+    error: null,
+    items: (input.workspaces ?? [{
+      workspaceId: brandString<WorkspaceId>('workspace-a'),
+      sessionIds: input.sessions.map(row => row.id),
+    }]).map(workspaceView),
+  }
   return {
     props: {
       sessionId: input.sessionId,
       useSessions: select => select(list),
       useRoleTeamAssignments: select => select(assignments),
-      useArchivedSessionIds: select => select(archivedSessionIds),
+      useWorkspaces: select => select(workspaces),
       confirm,
       retry,
       t: makeTranslate(zh),
@@ -101,8 +128,8 @@ function openMenu(): HTMLElement {
   return screen.getByRole('menu')
 }
 
-it('loads assignments and lists only eligible AT subagents for a router', async () => {
-  const router = id('router')
+it('loads assignments and lists only eligible AT subagents for a coordinator', async () => {
+  const coordinator = id('coordinator')
   const developer = id('developer')
   const tester = id('tester')
   const assigned = id('assigned')
@@ -110,11 +137,11 @@ it('loads assignments and lists only eligible AT subagents for a router', async 
   const native = id('native')
   const blank = id('blank')
   const subagent = id('subagent')
-  const otherRouter = id('other-router')
+  const otherCoordinator = id('other-coordinator')
   const input = props({
-    sessionId: router,
+    sessionId: coordinator,
     sessions: [
-      summary(router, 'agent-team-router', { label: 'Team router', blank: true }),
+      summary(coordinator, 'agent-team-coordinator', { label: 'Team coordinator', blank: true }),
       summary(developer, 'agent-team-developer', { label: 'Developer A' }),
       summary(tester, 'agent-team-tester', { label: 'Tester' }),
       summary(assigned, 'agent-team-developer', { label: 'Assigned' }),
@@ -122,11 +149,12 @@ it('loads assignments and lists only eligible AT subagents for a router', async 
       summary(native, 'standard', { label: 'Native' }),
       summary(blank, 'agent-team-developer', { label: 'Blank', blank: true }),
       summary(subagent, 'agent-team-developer', { label: 'Subagent', origin: 'subagent' }),
+      summary(otherCoordinator, 'agent-team-coordinator', { label: 'Other Coordinator' }),
     ],
     archivedSessionIds: [archived],
     assignments: {
       status: 'ready',
-      items: [assignment(otherRouter, assigned)],
+      items: [assignment(otherCoordinator, assigned)],
       error: null,
     },
   })
@@ -152,10 +180,10 @@ it('loads assignments and lists only eligible AT subagents for a router', async 
 })
 
 it('reopens after clicking outside while the Session is still blank, then disappears once started', () => {
-  const router = id('router')
+  const coordinator = id('coordinator')
   const blankProps = props({
-    sessionId: router,
-    sessions: [summary(router, 'agent-team-router', { blank: true })],
+    sessionId: coordinator,
+    sessions: [summary(coordinator, 'agent-team-coordinator', { blank: true })],
   })
   const view = render(<RoleTeamLink {...blankProps.props} />)
   const trigger = screen.getByRole('button', { name: zh['link.trigger'] })
@@ -169,52 +197,52 @@ it('reopens after clicking outside while the Session is still blank, then disapp
   expect(screen.getByRole('menu')).toBeTruthy()
 
   const started = props({
-    sessionId: router,
-    sessions: [summary(router, 'agent-team-router', { blank: false })],
+    sessionId: coordinator,
+    sessions: [summary(coordinator, 'agent-team-coordinator', { blank: false })],
   })
   view.rerender(<RoleTeamLink {...started.props} />)
   expect(screen.queryByRole('button', { name: zh['link.trigger'] })).toBeNull()
   expect(screen.queryByRole('menu')).toBeNull()
 })
 
-it('selects one router for a subagent and keeps a failed confirmation retryable', async () => {
-  const routerA = id('router-a')
-  const routerB = id('router-b')
+it('selects one coordinator for a subagent and keeps a failed confirmation retryable', async () => {
+  const coordinatorA = id('coordinator-a')
+  const coordinatorB = id('coordinator-b')
   const subagent = id('subagent')
   const confirm = vi.fn<RoleTeamLinkProps['confirm']>()
-    .mockResolvedValueOnce('router offline')
+    .mockResolvedValueOnce('coordinator offline')
     .mockResolvedValueOnce(null)
   const input = props({
     sessionId: subagent,
     sessions: [
-      summary(routerA, 'agent-team-router', { label: 'Router A' }),
-      summary(routerB, 'agent-team-router', { label: 'Router B' }),
+      summary(coordinatorA, 'agent-team-coordinator', { label: 'Coordinator A' }),
+      summary(coordinatorB, 'agent-team-coordinator', { label: 'Coordinator B' }),
       summary(subagent, 'agent-team-developer', { label: 'Developer', blank: true }),
     ],
     confirm,
   })
   render(<RoleTeamLink {...input.props} />)
   const menu = openMenu()
-  fireEvent.click(within(menu).getByRole('menuitem', { name: /Router A/ }))
+  fireEvent.click(within(menu).getByRole('menuitem', { name: /Coordinator A/ }))
   expect(screen.getByRole('menu')).toBeTruthy()
   await act(async () => {
     fireEvent.click(within(menu).getByRole('menuitem', { name: zh['link.confirm'] }))
   })
   expect(screen.getByRole('alert').textContent)
-    .toBe(zh['link.confirmFailed'].replace('{message}', 'router offline'))
+    .toBe(zh['link.confirmFailed'].replace('{message}', 'coordinator offline'))
   expect(screen.getByRole('menu')).toBeTruthy()
   await act(async () => {
     fireEvent.click(within(menu).getByRole('menuitem', { name: zh['link.confirm'] }))
   })
-  expect(confirm.mock.calls).toEqual([[[routerA]], [[routerA]]])
+  expect(confirm.mock.calls).toEqual([[[coordinatorA]], [[coordinatorA]]])
   expect(screen.queryByRole('menu')).toBeNull()
 })
 
 it('shows load failures with Retry inside the menu', () => {
-  const router = id('router')
+  const coordinator = id('coordinator')
   const input = props({
-    sessionId: router,
-    sessions: [summary(router, 'agent-team-router', { blank: true })],
+    sessionId: coordinator,
+    sessions: [summary(coordinator, 'agent-team-coordinator', { blank: true })],
     assignments: { status: 'error', items: [], error: 'offline' },
   })
   render(<RoleTeamLink {...input.props} />)
@@ -226,10 +254,10 @@ it('shows load failures with Retry inside the menu', () => {
 })
 
 it('shows loading and empty states without a Confirm action', () => {
-  const router = id('router')
+  const coordinator = id('coordinator')
   const loading = props({
-    sessionId: router,
-    sessions: [summary(router, 'agent-team-router', { blank: true })],
+    sessionId: coordinator,
+    sessions: [summary(coordinator, 'agent-team-coordinator', { blank: true })],
     assignments: { status: 'loading', items: [], error: null },
   })
   const view = render(<RoleTeamLink {...loading.props} />)
@@ -239,8 +267,8 @@ it('shows loading and empty states without a Confirm action', () => {
   view.unmount()
 
   const empty = props({
-    sessionId: router,
-    sessions: [summary(router, 'agent-team-router', { blank: true })],
+    sessionId: coordinator,
+    sessions: [summary(coordinator, 'agent-team-coordinator', { blank: true })],
   })
   render(<RoleTeamLink {...empty.props} />)
   menu = openMenu()
@@ -249,10 +277,10 @@ it('shows loading and empty states without a Confirm action', () => {
 })
 
 it('requests assignments when an eligible Session first renders', async () => {
-  const router = id('router')
+  const coordinator = id('coordinator')
   const input = props({
-    sessionId: router,
-    sessions: [summary(router, 'agent-team-router', { blank: true })],
+    sessionId: coordinator,
+    sessions: [summary(coordinator, 'agent-team-coordinator', { blank: true })],
     assignments: { status: 'idle', items: [], error: null },
   })
   render(<RoleTeamLink {...input.props} />)
@@ -260,21 +288,24 @@ it('requests assignments when an eligible Session first renders', async () => {
 })
 
 it('renders nothing for native, started, associated, or archived Sessions', () => {
-  const router = id('router')
+  const coordinator = id('coordinator')
   const child = id('child')
   const inputs = [
     props({
-      sessionId: router,
-      sessions: [summary(router, 'standard', { blank: true })],
+      sessionId: coordinator,
+      sessions: [summary(coordinator, 'standard', { blank: true })],
     }),
     props({
-      sessionId: router,
-      sessions: [summary(router, 'agent-team-router')],
+      sessionId: coordinator,
+      sessions: [summary(coordinator, 'agent-team-coordinator')],
     }),
     props({
       sessionId: child,
-      sessions: [summary(child, 'agent-team-developer', { blank: true })],
-      assignments: { status: 'ready', items: [assignment(router, child)], error: null },
+      sessions: [
+        summary(coordinator, 'agent-team-coordinator'),
+        summary(child, 'agent-team-developer', { blank: true }),
+      ],
+      assignments: { status: 'ready', items: [assignment(coordinator, child)], error: null },
     }),
     props({
       sessionId: child,
@@ -287,4 +318,54 @@ it('renders nothing for native, started, associated, or archived Sessions', () =
     expect(view.container.childElementCount).toBe(0)
     view.unmount()
   }
+})
+
+it('keeps selectable peers in the same Workspace', () => {
+  const coordinator = id('workspace-coordinator')
+  const developer = id('workspace-developer')
+  const tester = id('other-workspace-tester')
+  const orphan = id('workspace-orphan')
+  const input = props({
+    sessionId: coordinator,
+    sessions: [
+      summary(coordinator, 'agent-team-coordinator', { blank: true }),
+      summary(developer, 'agent-team-developer', { label: 'Developer' }),
+      summary(tester, 'agent-team-tester', { label: 'Other Tester' }),
+      summary(orphan, 'agent-team-developer', { label: 'Orphan' }),
+    ],
+    workspaces: [
+      {
+        workspaceId: brandString<WorkspaceId>('workspace-a'),
+        sessionIds: [coordinator, developer],
+      },
+      {
+        workspaceId: brandString<WorkspaceId>('workspace-b'),
+        sessionIds: [tester],
+      },
+    ],
+  })
+  render(<RoleTeamLink {...input.props} />)
+  const menu = openMenu()
+  expect(within(menu).getByRole('menuitem', { name: /Developer/ })).toBeTruthy()
+  expect(within(menu).queryByRole('menuitem', { name: /Other Tester/ })).toBeNull()
+  expect(within(menu).queryByRole('menuitem', { name: /Orphan/ })).toBeNull()
+})
+
+it('does not filter by Workspace before the Workspace list finishes loading', () => {
+  const coordinator = id('pending-coordinator')
+  const developer = id('pending-developer')
+  const input = props({
+    sessionId: coordinator,
+    sessions: [
+      summary(coordinator, 'agent-team-coordinator', { blank: true }),
+      summary(developer, 'agent-team-developer', { label: 'Developer' }),
+    ],
+    workspacePhase: 'pending',
+    workspaces: [{
+      workspaceId: brandString<WorkspaceId>('workspace-a'),
+      sessionIds: [developer],
+    }],
+  })
+  render(<RoleTeamLink {...input.props} />)
+  expect(within(openMenu()).getByRole('menuitem', { name: /Developer/ })).toBeTruthy()
 })

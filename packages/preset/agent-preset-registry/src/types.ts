@@ -8,7 +8,7 @@ export type BuiltInPresetCopyKey =
   | 'presetPtcName' | 'presetPtcDescription'
   | 'presetMinimalName' | 'presetMinimalDescription'
   | 'presetCordisName' | 'presetCordisDescription'
-  | 'presetAgentTeamRouterName' | 'presetAgentTeamRouterDescription'
+  | 'presetAgentTeamCoordinatorName' | 'presetAgentTeamCoordinatorDescription'
   | 'presetAgentTeamDeveloperName' | 'presetAgentTeamDeveloperDescription'
   | 'presetAgentTeamTesterName' | 'presetAgentTeamTesterDescription'
 

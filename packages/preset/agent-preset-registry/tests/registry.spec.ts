@@ -169,6 +169,30 @@ describe('declarative preset revisions', () => {
     })
     await expect(ctx.agentPresets.readDocument('absent')).rejects.toThrow('Unknown agent preset: absent')
   })
+
+  it('normalizes legacy router preset ids across defaults, registration, reads, and selection', async () => {
+    const ctx = await harness({ live: true })
+    contexts.push(ctx)
+    await liveRegistries.get(ctx)!.update({ default: 'agent-team-router' })
+    await declare(ctx, contribution('agent-team-coordinator'))
+
+    expect(ctx.agentPresets.defaultId).toBe('agent-team-coordinator')
+    await expect(declare(ctx, contribution('agent-team-router')))
+      .rejects.toThrow('Duplicate agent preset: agent-team-coordinator')
+    expect(await ctx.agentPresets.readDocument('agent-team-router')).toMatchObject({
+      agentPreset: 'agent-team-coordinator',
+    })
+
+    const legacySession = await createLiveSession(ctx, {
+      id: brandString<SessionId>('legacy-router-selection'),
+      meta: { agentPreset: 'agent-team-router' },
+    })
+    expect(ctx.agentPresets.presetForSession(legacySession)).toBe('agent-team-coordinator')
+
+    const agent = await agentOn(ctx, 'alias-selection')
+    expect(await ctx.agentPresets.select(agent, 'agent-team-router')).toBe('agent-team-coordinator')
+    expect(ctx.agentPresets.presetForSession(agent.session)).toBe('agent-team-coordinator')
+  })
 })
 
 it('retains a retired revision for an in-flight cold read', async () => {

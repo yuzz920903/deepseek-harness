@@ -1,4 +1,4 @@
-/** Browser entry registering task-board and router-led role-team controls. */
+/** Browser entry registering task-board and coordinator-led role-team controls. */
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { registerAgentTeamUi } from './mount.ts'

@@ -49,7 +49,7 @@ export interface AgentPresetOption {
 const CODING_TOOL_PRESETS: ReadonlySet<string> = new Set([
   'ptc',
   'minimal',
-  'agent-team-router',
+  'agent-team-coordinator',
   'agent-team-developer',
   'agent-team-tester',
 ])

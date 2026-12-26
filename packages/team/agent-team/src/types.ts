@@ -7,7 +7,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 export {
   AGENT_TEAM_ROLE_PRESET_ALIAS_PREFIX,
   AGENT_TEAM_ROLE_PRESET_PREFIX,
-  AGENT_TEAM_ROUTER_ROLE,
+  AGENT_TEAM_COORDINATOR_ROLE,
   agentTeamPositionOfRole,
   agentTeamRoleOfPreset,
 } from './role.ts'
@@ -67,7 +67,7 @@ export type TeamReportState = 'progress' | 'waiting' | 'ready' | 'blocked' | 'fa
 export type TeamReportBlockerKind = 'dependency' | 'permission' | 'decision' | 'environment' | 'other'
 
 /** Party that can remove a blocked report's blocker. */
-export type TeamReportNeededFrom = 'router' | 'user' | 'external'
+export type TeamReportNeededFrom = 'coordinator' | 'user' | 'external'
 
 /** Outcome of one verification command recorded in a report. */
 export type TeamReportVerificationResult = 'pass' | 'fail' | 'not_run'
@@ -96,7 +96,7 @@ export interface TeamReportBlocker {
   readonly smallestAction?: string
 }
 
-/** Complete durable report snapshot stored in the router Session log. */
+/** Complete durable report snapshot stored in the coordinator Session log. */
 export interface TeamReportSnapshot {
   readonly id: TeamReportId
   readonly teamId: TeamId
@@ -110,6 +110,19 @@ export interface TeamReportSnapshot {
   readonly blocker?: TeamReportBlocker
   readonly nextAction?: string
   readonly retryable: boolean
+}
+
+/** Historical blocker owner persisted in `team/report` events. */
+type PersistedTeamReportNeededFrom = 'router' | 'user' | 'external'
+
+/** Historical blocker representation stored in `team/report` events. */
+type PersistedTeamReportBlocker = Omit<TeamReportBlocker, 'neededFrom'> & {
+  readonly neededFrom: PersistedTeamReportNeededFrom
+}
+
+/** Historical report representation stored in `team/report` events. */
+type PersistedTeamReportSnapshot = Omit<TeamReportSnapshot, 'blocker'> & {
+  readonly blocker?: PersistedTeamReportBlocker
 }
 
 /** Input for recording one structured report from an attached role Session. */
@@ -185,7 +198,7 @@ export interface TeamProjection {
   readonly failure?: string
 }
 
-/** One model-facing member of a router-led Agent Team role group. */
+/** One model-facing member of a coordinator-led Agent Team role group. */
 export interface RoleTeamMember {
   /** Session identity used to address the member. */
   readonly sessionId: SessionId
@@ -201,15 +214,15 @@ export interface RoleTeamMember {
 export interface RoleTeamContext {
   /** Role suffix of the calling Session. */
   readonly role: string
-  /** Assigned router for a subordinate role Session. */
+  /** Assigned coordinator for a subordinate role Session. */
   readonly leader?: RoleTeamMember
-  /** Direct subordinate Sessions for a router. */
+  /** Direct subordinate Sessions for a coordinator. */
   readonly subordinates: readonly RoleTeamMember[]
 }
 
 /** One ordinary `agent-team-*` Session visible to another role Session. */
 export interface RoleTeamDirectoryMember extends RoleTeamMember {
-  /** Assigned router Session, when this member is attached as a subordinate. */
+  /** Assigned coordinator Session, when this member is attached as a subordinate. */
   readonly leaderId?: SessionId
   /** Current live runtime state, or offline when no live Agent holds this Session. */
   readonly status?: RoleTeamMemberStatus
@@ -222,7 +235,7 @@ export interface RoleTeamDirectoryMember extends RoleTeamMember {
 /** Live runtime state available for one role-team directory member. */
 export type RoleTeamMemberStatus = 'running' | 'idle' | 'offline'
 
-/** Compact latest-report card exposed in the role-team routing directory. */
+/** Compact latest-report card exposed in the role-team directory. */
 export interface RoleTeamReportCard {
   readonly reportId: TeamReportId
   readonly state: TeamReportState
@@ -233,17 +246,17 @@ export interface RoleTeamReportCard {
   readonly retryable: boolean
 }
 
-/** One persisted router-to-subordinate association in the role-team domain. */
+/** One persisted coordinator-to-subordinate association in the role-team domain. */
 export interface RoleTeamAssignmentView {
-  /** Router Session leading the subordinate. */
+  /** Coordinator Session leading the subordinate. */
   readonly leaderId: SessionId
   /** Subordinate role Session. */
   readonly childId: SessionId
-  /** Router role; always `router`. */
+  /** Leader role; always `coordinator`. */
   readonly leaderRole: string
-  /** Router title captured when the association was created. */
+  /** Coordinator title captured when the association was created. */
   readonly leaderLabel: string
-  /** Router preset description or fallback capability summary. */
+  /** Coordinator preset description or fallback capability summary. */
   readonly leaderCapabilities?: string
   /** Subordinate role suffix. */
   readonly childRole: string
@@ -333,8 +346,8 @@ declare module '@deepseek-ai/dsh-session/types' {
     'team/member': { version: 2; teamId: TeamId; member: TeamMemberSnapshot }
     /** Whole shared-task value, stored only in the Team Lead Session. */
     'team/task': { version: 2; teamId: TeamId; task: TeamTaskSnapshot }
-    /** One structured role-team report, stored in the router Session's append-only log. */
-    'team/report': { version: 1; teamId: TeamId; report: TeamReportSnapshot }
+    /** One structured role-team report, stored in the coordinator Session's append-only log. */
+    'team/report': { version: 1; teamId: TeamId; report: PersistedTeamReportSnapshot }
     /** Historical mailbox enqueue; new sends use the target Agent inbox. */
     'team/message/queued': { version: 2; teamId: TeamId; message: TeamMessageSnapshot }
     /** Historical acknowledgement that the target Session recorded a queued message. */

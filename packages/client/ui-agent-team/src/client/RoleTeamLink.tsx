@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { errorMessage } from '@deepseek-ai/dsh-error'
 import {
   IconChevronDownOutlineRegular,
   Menu,
@@ -18,6 +19,7 @@ import {
   isRoleTeamAssociated,
   roleTeamLinkOptions,
   roleTeamRoleOfSummary,
+  roleTeamWorkspaceItems,
   type RoleTeamAssignmentsState,
   type RoleTeamLinkOption,
 } from './role-team-link.ts'
@@ -31,7 +33,6 @@ const CONFIRM_ENTRY = '@role-team-link/confirm'
 export interface RoleTeamLinkInjected {
   readonly hooks: {
     readonly roleTeamAssignments: SnapshotStore<RoleTeamAssignmentsState>
-    readonly archivedSessionIds: SnapshotStore<readonly SessionId[]>
   }
   readonly retry: () => Promise<void>
   readonly confirm: (targets: readonly SessionId[]) => Promise<string | null>
@@ -41,10 +42,6 @@ export interface RoleTeamLinkInjected {
 export type RoleTeamLinkProps = PropsRuntime<'conversation.hero.options'>
   & PropsLocale<typeof NS>
   & InjectFace<RoleTeamLinkInjected>
-
-function errorMessage(reason: unknown): string {
-  return reason instanceof Error ? reason.message : String(reason)
-}
 
 function roleLabel(role: string): string {
   return `${AGENT_TEAM_ROLE_PRESET_ALIAS_PREFIX}${role}`
@@ -67,11 +64,12 @@ function OptionLabel({ option }: { readonly option: RoleTeamLinkOption }): React
  * @returns The dropdown trigger and menu, or null when the Session is no longer eligible.
  */
 export function RoleTeamLink({
-  sessionId, useSessions, useRoleTeamAssignments, useArchivedSessionIds, retry, confirm, t,
+  sessionId, useSessions, useWorkspaces, useRoleTeamAssignments, retry, confirm, t,
 }: RoleTeamLinkProps) {
   const sessions = useSessions(state => state)
+  const workspaces = useWorkspaces(roleTeamWorkspaceItems)
+  const archivedSessionIds = useWorkspaces(state => state.archivedSessionIds)
   const assignments = useRoleTeamAssignments(state => state)
-  const archivedSessionIds = useArchivedSessionIds(state => state)
   const [open, setOpen] = useState(false)
   const [selected, setSelected] = useState<readonly SessionId[]>([])
   const [busy, setBusy] = useState(false)
@@ -81,13 +79,13 @@ export function RoleTeamLink({
   const role = roleTeamRoleOfSummary(summary)
   const eligible = summary?.blank === true && role !== undefined && !archivedSessionIds.includes(sessionId)
   const associated = eligible && assignments.status === 'ready'
-    && isRoleTeamAssociated(sessionId, role, assignments.items)
+    && isRoleTeamAssociated(sessionId, role, assignments.items, workspaces)
   const leader = role !== undefined && agentTeamPositionOfRole(role) === 'leader'
   const options = useMemo(
     () => eligible
-      ? roleTeamLinkOptions(sessions, assignments.items, sessionId, role, archivedSessionIds)
+      ? roleTeamLinkOptions(sessions, assignments.items, sessionId, role, archivedSessionIds, workspaces)
       : [],
-    [archivedSessionIds, assignments.items, eligible, role, sessionId, sessions],
+    [archivedSessionIds, assignments.items, eligible, role, sessionId, sessions, workspaces],
   )
   const selectedOptions = useMemo(
     () => options.filter(option => selected.includes(option.sessionId)),
@@ -147,7 +145,7 @@ export function RoleTeamLink({
       {
         type: 'label',
         id: 'role-team-link-heading',
-        text: t(leader ? 'link.selectSubagents' : 'link.selectRouter'),
+        text: t(leader ? 'link.selectSubagents' : 'link.selectCoordinator'),
       },
       ...options.map(option => ({
         id: option.sessionId,
@@ -183,7 +181,7 @@ export function RoleTeamLink({
   } else if (options.length === 0) {
     content = (
       <p className={css.status} role="status">
-        {t(leader ? 'link.emptySubagents' : 'link.emptyRouters')}
+        {t(leader ? 'link.emptySubagents' : 'link.emptyCoordinators')}
       </p>
     )
   } else {

@@ -1,5 +1,5 @@
 ---
-description: "Inspect shared tasks and manage router-led role Sessions in the Web UI."
+description: "Inspect shared tasks and manage coordinator-led role Sessions in the Web UI."
 kind: "package-reference"
 ---
 
@@ -41,9 +41,9 @@ The panel draws the section title and grey total count badge from this package's
 
 ### Assign role Sessions
 
-A blank Session using an AT preset shows a **Link agent** dropdown beside the preset chip in the New Session row. An `AT-router` menu lists nonblank, unattached AT subagent Sessions for multiple selection; a subagent menu lists nonblank AT router Sessions for one choice. Confirming calls `assignSubordinate`, sends the first user message (`Linked to {names}.`; Chinese: `已关联到{names}会话`) to complete Session creation, and rolls the association back if that message fails. Closing the menu by clicking elsewhere leaves the Session unlinked and the dropdown available while the Session remains blank. Sending a message yourself starts the Session and hides the dropdown; later changes use the Session context menu. Archived Sessions are excluded.
+A blank Session using an AT preset shows a **Link agent** dropdown beside the preset chip in the New Session row. An `AT-coordinator` menu lists nonblank, unattached AT subagent Sessions for multiple selection; a subagent menu lists nonblank AT coordinator Sessions for one choice. Choices stay within the current Session’s Workspace once Workspace membership is loaded. Confirming calls `assignSubordinate`, sends the first user message (`Linked to {names}.`; Chinese: `已关联到{names}会话`) to complete Session creation, and rolls the association back if that message fails. Closing the menu by clicking elsewhere leaves the Session unlinked and the dropdown available while the Session remains blank. Sending a message yourself starts the Session and hides the dropdown; later changes use the Session context menu. Archived Sessions are excluded.
 
-Ordinary AT Sessions use the Session context menu for later role-team management. Right-clicking a subagent opens **Assign to router…**, which lists non-archived router Sessions from the current Session list with their attached counts, saves `assignSubordinate(routerId, childId)`, and offers **Remove from router** for an existing association. Right-clicking a router opens **Manage role team…**, which lists its attached Sessions and removes one at a time without closing the dialog. Both dialogs keep failures visible for retry and disable mutations while saving. The controls appear only when the current peer can call `agentTeamRoles/listAssignments`; the Host still enforces one router per subagent and that routers cannot become subordinates. The dialogs select existing peer Sessions; they do not create Sessions, change presets, or nest routers.
+Ordinary AT Sessions use the Session context menu for later role-team management. Right-clicking a subagent opens **Assign to coordinator…**, which lists non-archived coordinator Sessions from the same Workspace with their attached counts, saves `assignSubordinate(coordinatorId, childId)`, and offers **Remove from coordinator** for an existing association. Right-clicking a coordinator opens **Manage team roles…**, which lists its attached Sessions and removes one at a time without closing the dialog. Both dialogs keep failures visible for retry and disable mutations while saving. The controls appear only when the current peer can call `agentTeamRoles/listAssignments`; the Host still enforces one coordinator per subagent, Workspace membership, and that coordinators cannot become subordinates. The dialogs select existing peer Sessions; they do not create Sessions, change presets, or nest coordinators.
 
 -----
 
@@ -53,7 +53,7 @@ Ordinary AT Sessions use the Session context menu for later role-team management
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The Client export registers its locale dictionaries, its `sessionPanelActivities` activity (`id: 'shared-tasks'`, `order: 250`, `showOnIsland: false`), its keyed `conversation.session.panel.activity.item.content` slot, its model-menu slots, and, while `remoteAccess` allows `agentTeamRoles/listAssignments`, its `conversation.hero.options` link menu, Session context-menu contribution, and `shell.overlay` dialog. The link controller caches assignments, reads the optional Workspace archive set so archived peers stay hidden, and removes archived associations from the cache. The menu renders only for a blank AT Session without an existing role link. It mounts no Remote namespace. The [model menu](../ui-model-selection/README.md#use-this-package) owns pane navigation and focus return; Team contributes its trigger icon through `conversation.input.model.teamIcon`, the root summary through `conversation.input.model.options`, and settings through `conversation.input.model.pane` with key `agent-team`. Disposing the plugin fiber removes its registrations.
+The Client export registers its locale dictionaries, its `sessionPanelActivities` activity (`id: 'shared-tasks'`, `order: 250`, `showOnIsland: false`), its keyed `conversation.session.panel.activity.item.content` slot, its model-menu slots, and, while `remoteAccess` allows `agentTeamRoles/listAssignments`, its `conversation.hero.options` link menu, Session context-menu contribution, and `shell.overlay` dialog. The link controller caches assignments, reads optional Workspace membership and archive state so links stay within one Workspace and archived peers stay hidden, and removes archived associations from the cache. The menu renders only for a blank AT Session without an existing role link. It mounts no Remote namespace. The [model menu](../ui-model-selection/README.md#use-this-package) owns pane navigation and focus return; Team contributes its trigger icon through `conversation.input.model.teamIcon`, the root summary through `conversation.input.model.options`, and settings through `conversation.input.model.pane` with key `agent-team`. Disposing the plugin fiber removes its registrations.
 
 The Session panel owns showing, grouping, folding, scrolling, and dismissing the `shared-tasks` activity section. The activity reads the current Session's `agentTeam` projection from `ctx.sessions`, projecting nondeleted tasks and any projection failure into `SessionPanelActivityItem` rows while enabled; `TeamTaskContent` reads the same projection through `useProjection('agentTeam')`. Task IDs, dependencies, readiness, write scopes, and write scope warnings remain in task data but are not displayed as detail fields.
 
@@ -62,7 +62,7 @@ The [Chat visibility policy](../ui-chat/src/client/contract/chat-visibility.ts) 
 | File | Role |
 |---|---|
 | [`src/client/mount.ts`](src/client/mount.ts) | Locale, Session panel section, model-menu, and role-team menu registrations |
-| [`src/client/RoleTeamDialog.tsx`](src/client/RoleTeamDialog.tsx) | Router assignment and role-team management dialogs |
+| [`src/client/RoleTeamDialog.tsx`](src/client/RoleTeamDialog.tsx) | Coordinator assignment and role-team management dialogs |
 | [`src/client/RoleTeamLink.tsx`](src/client/RoleTeamLink.tsx) | New-session role-link dropdown |
 | [`src/client/role-team-link.ts`](src/client/role-team-link.ts) | Link-option filtering, assignment cache, archived filtering, and confirm transaction |
 | [`src/client/RoleTeamLink.module.css`](src/client/RoleTeamLink.module.css) | Role-link dropdown layout and menu labels |
@@ -98,7 +98,7 @@ No direct effect; the Team tools and ordinary conversation submission own any la
 
 - **No mailbox timeline** — the panel displays tasks, not messages.
 - **No lifecycle controls** — the role UI cannot create peers, delete Sessions, or interrupt teammates; archiving a Session in the Session menu removes it from team context, and write scopes remain advisory metadata.
-- **Linking chooses existing peers** — confirming the new-session link dropdown sends the first message only to complete the current blank Session; the dropdown and dialogs never change presets or nest routers.
+- **Linking chooses existing peers** — confirming the new-session link dropdown sends the first message only to complete the current blank Session; the dropdown and dialogs never change presets or nest coordinators.
 
 <a id="dev-note"></a>
 ### Dev Note

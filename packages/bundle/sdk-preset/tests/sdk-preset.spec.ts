@@ -19,6 +19,17 @@ function read(file: string): Row[] {
   return parseEntryYaml(readFileSync(resolve(root, file), 'utf8')) as Row[]
 }
 
+interface PresetConfig {
+  id: string
+  order?: number
+  description?: string
+  plugins: { id: string; name: string; config?: { prefix?: string } }[]
+}
+
+function presetConfig(file: string): PresetConfig {
+  return (read(file)[0]!.insert![0]!.config as PresetConfig)
+}
+
 /** Package names of every plugin a row list names, nested child lists included. */
 function packages(rows: readonly Row[], into = new Set<string>()): Set<string> {
   for (const row of rows) {
@@ -57,5 +68,21 @@ describe('dsh-sdk-preset bundle', () => {
     }
     expect(declarations.map(rows => (rows[0]!.config as { id: string }).id)).toContain('standard')
     expect(Object.keys(manifest.dependencies ?? {}).sort()).toEqual([...packages([...read(ownPatch!), ...declarations.flat()])].sort())
+  })
+
+  it('keeps every Agent Team preset at standard capabilities apart from identity and persona', () => {
+    const standard = presetConfig('./presets/standard.patch.yml')
+    const standardPlugins = standard.plugins.slice(1)
+    for (const [name, order] of [
+      ['agent-team-coordinator', 6],
+      ['agent-team-developer', 7],
+      ['agent-team-tester', 8],
+    ] as const) {
+      const config = presetConfig(`./presets/${name}.patch.yml`)
+      expect(config.id).toBe(name)
+      expect(config.order).toBe(order)
+      expect(config.plugins[0]?.id).toBe('persona')
+      expect(config.plugins.slice(1)).toEqual(standardPlugins)
+    }
   })
 })

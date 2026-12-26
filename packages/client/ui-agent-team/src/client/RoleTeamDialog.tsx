@@ -1,7 +1,8 @@
-/** Assign one role Session to a router or manage a router's attached role Sessions. */
+/** Assign one role Session to a coordinator or manage a coordinator's attached role Sessions. */
 
 import { useCallback, useRef, useState, type ReactNode } from 'react'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { errorMessage } from '@deepseek-ai/dsh-error'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { AGENT_TEAM_ROLE_PRESET_ALIAS_PREFIX } from '@deepseek-ai/dsh-agent-team/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -9,14 +10,14 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { NS } from './locales.ts'
 import css from './RoleTeamDialog.module.css'
 
-/** One selectable router in the role-assignment dialog. */
-export interface RoleTeamRouterOption {
+/** One selectable coordinator in the role-assignment dialog. */
+export interface RoleTeamCoordinatorOption {
   readonly sessionId: SessionId
   readonly label: string
   readonly subordinateCount: number
 }
 
-/** One subordinate listed in the router-management dialog. */
+/** One subordinate listed in the coordinator-management dialog. */
 export interface RoleTeamSubordinateOption {
   readonly sessionId: SessionId
   readonly label: string
@@ -30,13 +31,13 @@ export type RoleTeamDialogRequest =
     readonly childId: SessionId
     readonly childLabel: string
     readonly childRole: string
-    readonly routers: readonly RoleTeamRouterOption[]
+    readonly coordinators: readonly RoleTeamCoordinatorOption[]
     readonly currentLeaderId?: SessionId
   }
   | {
     readonly kind: 'manage'
-    readonly routerId: SessionId
-    readonly routerLabel: string
+    readonly coordinatorId: SessionId
+    readonly coordinatorLabel: string
     readonly subordinates: readonly RoleTeamSubordinateOption[]
   }
 
@@ -44,7 +45,7 @@ export type RoleTeamDialogRequest =
 export interface RoleTeamDialogInjected {
   hooks: { roleTeamRequest: HostObservable<RoleTeamDialogRequest | null> }
   close: () => void
-  assign: (childId: SessionId, routerId: SessionId) => Promise<string | null>
+  assign: (childId: SessionId, coordinatorId: SessionId) => Promise<string | null>
   unassign: (childId: SessionId) => Promise<string | null>
 }
 
@@ -54,10 +55,6 @@ export type RoleTeamDialogProps = PropsRuntime<'shell.overlay'>
   & PropsLocale<typeof NS>
 
 type RoleTeamDialogBodyProps = Omit<RoleTeamDialogProps, 'useRoleTeamRequest'>
-
-function errorMessage(reason: unknown): string {
-  return reason instanceof Error ? reason.message : String(reason)
-}
 
 function roleLabel(role: string): string {
   return `${AGENT_TEAM_ROLE_PRESET_ALIAS_PREFIX}${role}`
@@ -104,7 +101,7 @@ export function RoleTeamDialog({ useRoleTeamRequest, ...props }: RoleTeamDialogP
   if (request.kind === 'assign') {
     return <AssignForm key={request.childId} request={request} {...props} />
   }
-  return <ManageForm key={request.routerId} request={request} {...props} />
+  return <ManageForm key={request.coordinatorId} request={request} {...props} />
 }
 
 function AssignForm({ request, close, assign, unassign, t }: RoleTeamDialogBodyProps & {
@@ -112,9 +109,9 @@ function AssignForm({ request, close, assign, unassign, t }: RoleTeamDialogBodyP
 }) {
   let initialSelected: SessionId | undefined
   if (request.currentLeaderId !== undefined) {
-    initialSelected = request.routers.find(router => router.sessionId === request.currentLeaderId)?.sessionId
+    initialSelected = request.coordinators.find(coordinator => coordinator.sessionId === request.currentLeaderId)?.sessionId
   } else {
-    initialSelected = request.routers[0]?.sessionId
+    initialSelected = request.coordinators[0]?.sessionId
   }
   const [selected, setSelected] = useState<SessionId | undefined>(
     initialSelected,
@@ -156,9 +153,9 @@ function AssignForm({ request, close, assign, unassign, t }: RoleTeamDialogBodyP
       setBusy(null)
     })
   }, [busy, close, request.childId, unassign])
-  const noRouters = request.routers.length === 0
+  const noCoordinators = request.coordinators.length === 0
   let footer: ReactNode
-  if (noRouters) {
+  if (noCoordinators) {
     footer = (
       <Button variant="outline" disabled={busy !== null} data-modal-autofocus onClick={closeIfIdle}>
         {t('role.close')}
@@ -177,30 +174,30 @@ function AssignForm({ request, close, assign, unassign, t }: RoleTeamDialogBodyP
     )
   }
   let body: ReactNode
-  if (noRouters) {
-    body = <p className={css.empty}>{t('role.noRouters')}</p>
+  if (noCoordinators) {
+    body = <p className={css.empty}>{t('role.noCoordinators')}</p>
   } else {
     body = (
       <fieldset className={css.list}>
-        <legend className={css.legend}>{t('role.routerLabel')}</legend>
-        {request.routers.map(router => (
+        <legend className={css.legend}>{t('role.coordinatorLabel')}</legend>
+        {request.coordinators.map(coordinator => (
           <label
-            key={router.sessionId}
+            key={coordinator.sessionId}
             className={css.option}
-            data-selected={selected === router.sessionId ? '' : undefined}
+            data-selected={selected === coordinator.sessionId ? '' : undefined}
           >
             <input
               type="radio"
-              name="role-team-router"
-              value={router.sessionId}
-              checked={selected === router.sessionId}
+              name="role-team-coordinator"
+              value={coordinator.sessionId}
+              checked={selected === coordinator.sessionId}
               disabled={busy !== null}
-              onChange={() => { setSelected(router.sessionId) }}
+              onChange={() => { setSelected(coordinator.sessionId) }}
             />
             <span className={css.optionBody}>
-              <span className={css.optionTitle}>{router.label}</span>
+              <span className={css.optionTitle}>{coordinator.label}</span>
               <span className={css.optionMeta}>
-                {t('role.subordinateCount', { count: router.subordinateCount })} · <code>{router.sessionId}</code>
+                {t('role.subordinateCount', { count: coordinator.subordinateCount })} · <code>{coordinator.sessionId}</code>
               </span>
             </span>
           </label>
@@ -292,7 +289,7 @@ function ManageForm({ request, close, unassign, t }: RoleTeamDialogBodyProps & {
     <Modal
       open
       title={t('role.manageTitle')}
-      description={t('role.manageDescription', { name: request.routerLabel })}
+      description={t('role.manageDescription', { name: request.coordinatorLabel })}
       closeLabel={t('role.close')}
       onClose={closeIfIdle}
       className={css.dialog ?? ''}

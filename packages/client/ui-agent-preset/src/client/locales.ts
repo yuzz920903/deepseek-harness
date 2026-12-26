@@ -27,8 +27,8 @@ export type AgentPresetSettingsKey =
   | 'presetMinimalDescription'
   | 'presetCordisName'
   | 'presetCordisDescription'
-  | 'presetAgentTeamRouterName'
-  | 'presetAgentTeamRouterDescription'
+  | 'presetAgentTeamCoordinatorName'
+  | 'presetAgentTeamCoordinatorDescription'
   | 'presetAgentTeamDeveloperName'
   | 'presetAgentTeamDeveloperDescription'
   | 'presetAgentTeamTesterName'
@@ -79,8 +79,8 @@ export const en: Record<AgentPresetSettingsKey, string> = {
   presetCordisName: 'Creator mode',
   presetCordisDescription:
     'Customize DSH through conversation. Let the agent write plugins that add features or UI, or combine tools and prompts to create your own mode.',
-  presetAgentTeamRouterName: 'AT-router',
-  presetAgentTeamRouterDescription:
+  presetAgentTeamCoordinatorName: 'AT-coordinator',
+  presetAgentTeamCoordinatorDescription:
     'Main agent. Splits work across attached subagents and integrates their reports.',
   presetAgentTeamDeveloperName: 'AT-developer',
   presetAgentTeamDeveloperDescription:
@@ -136,8 +136,8 @@ export const zh: Record<AgentPresetSettingsKey, string> = {
   presetMinimalDescription: 'Agent 使用终端和图片读取工具，并支持上下文压缩，适合测试和对比其基础表现。',
   presetCordisName: '创造模式',
   presetCordisDescription: '用对话定制 DSH：让 Agent 编写插件，添加新功能或界面；也能组合工具和提示词，创建自己的模式。',
-  presetAgentTeamRouterName: 'AT-router',
-  presetAgentTeamRouterDescription: '主 Agent。拆分任务给已关联的子 Agent，并整合结果。',
+  presetAgentTeamCoordinatorName: 'AT-coordinator',
+  presetAgentTeamCoordinatorDescription: '主 Agent。拆分任务给已关联的子 Agent，并整合结果。',
   presetAgentTeamDeveloperName: 'AT-developer',
   presetAgentTeamDeveloperDescription: '子 Agent。负责代码编写、单元测试，并在测试通过后管理 Git 提交。',
   presetAgentTeamTesterName: 'AT-tester',
@@ -195,8 +195,8 @@ export const ja = {
   'presetMinimalDescription': 'エージェントはターミナルと画像読み取りを使用し、コンテキスト圧縮にも対応します。基本的な性能のテストや比較に役立ちます。',
   'presetCordisName': 'クリエイターモード',
   'presetCordisDescription': '会話を通じて DSH をカスタマイズします。機能や UI を追加するプラグインをエージェントに書かせたり、ツールとプロンプトを組み合わせて独自のモードを作成したりできます。',
-  'presetAgentTeamRouterName': 'AT-router',
-  'presetAgentTeamRouterDescription': 'メインエージェント。接続済みのサブエージェントにタスクを割り当て、結果を統合します。',
+  'presetAgentTeamCoordinatorName': 'AT-coordinator',
+  'presetAgentTeamCoordinatorDescription': 'メインエージェント。接続済みのサブエージェントにタスクを割り当て、結果を統合します。',
   'presetAgentTeamDeveloperName': 'AT-developer',
   'presetAgentTeamDeveloperDescription': 'サブエージェント。コードを実装し、単体テストを追加・実行し、テスト成功後に Git の変更を管理します。',
   'presetAgentTeamTesterName': 'AT-tester',
@@ -248,8 +248,8 @@ export const es = {
   presetCordisName: 'Modo creador',
   presetCordisDescription:
     'Personaliza DSH a través de la conversación. Deje que el agente escriba complementos que agreguen funciones o interfaz de usuario, o combine herramientas e indicaciones para crear su propio modo.',
-  presetAgentTeamRouterName: 'AT-router',
-  presetAgentTeamRouterDescription:
+  presetAgentTeamCoordinatorName: 'AT-coordinator',
+  presetAgentTeamCoordinatorDescription:
     'Agente principal. Reparte el trabajo entre los subagentes conectados e integra sus respuestas.',
   presetAgentTeamDeveloperName: 'AT-developer',
   presetAgentTeamDeveloperDescription:
@@ -310,8 +310,8 @@ export const fr = {
   presetCordisName: 'Mode Créateur',
   presetCordisDescription:
     "Personnalisez DSH via la conversation. Laissez l'agent écrire des plugins qui ajoutent des fonctionnalités ou une interface utilisateur, ou combinez des outils et des invites pour créer votre propre mode.",
-  presetAgentTeamRouterName: 'AT-router',
-  presetAgentTeamRouterDescription:
+  presetAgentTeamCoordinatorName: 'AT-coordinator',
+  presetAgentTeamCoordinatorDescription:
     'Agent principal. Répartit le travail entre les sous-agents rattachés et intègre leurs réponses.',
   presetAgentTeamDeveloperName: 'AT-developer',
   presetAgentTeamDeveloperDescription:
@@ -372,8 +372,8 @@ export const de = {
   presetCordisName: 'Erstellermodus',
   presetCordisDescription:
     'Passen Sie DSH durch Gespräche an. Lassen Sie den Agenten Plugins schreiben, die Funktionen oder Benutzeroberflächen hinzufügen, oder kombinieren Sie Tools und Eingabeaufforderungen, um Ihren eigenen Modus zu erstellen.',
-  presetAgentTeamRouterName: 'AT-router',
-  presetAgentTeamRouterDescription:
+  presetAgentTeamCoordinatorName: 'AT-coordinator',
+  presetAgentTeamCoordinatorDescription:
     'Hauptagent. Verteilt Aufgaben auf angehängte Unteragenten und fasst ihre Antworten zusammen.',
   presetAgentTeamDeveloperName: 'AT-developer',
   presetAgentTeamDeveloperDescription:
@@ -434,8 +434,8 @@ export const ru = {
   presetCordisName: 'Режим создателя',
   presetCordisDescription:
     'Позволяет настраивать DSH в диалоге. Агент может писать плагины, которые добавляют функции или элементы интерфейса, а также комбинировать инструменты и промпты, чтобы создать ваш собственный режим.',
-  presetAgentTeamRouterName: 'AT-router',
-  presetAgentTeamRouterDescription:
+  presetAgentTeamCoordinatorName: 'AT-coordinator',
+  presetAgentTeamCoordinatorDescription:
     'Главный агент. Распределяет задачи между подключёнными субагентами и объединяет их результаты.',
   presetAgentTeamDeveloperName: 'AT-developer',
   presetAgentTeamDeveloperDescription:
@@ -496,8 +496,8 @@ export const pt = {
   presetCordisName: 'Modo criador',
   presetCordisDescription:
     'Personalize DSH por meio de conversa. Deixe o agente escrever plug-ins que adicionem recursos ou UI, ou combine ferramentas e prompts para criar seu próprio modo.',
-  presetAgentTeamRouterName: 'AT-router',
-  presetAgentTeamRouterDescription:
+  presetAgentTeamCoordinatorName: 'AT-coordinator',
+  presetAgentTeamCoordinatorDescription:
     'Agente principal. Divide o trabalho entre os subagentes associados e integra as respostas.',
   presetAgentTeamDeveloperName: 'AT-developer',
   presetAgentTeamDeveloperDescription:

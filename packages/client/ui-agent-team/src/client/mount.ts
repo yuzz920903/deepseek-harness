@@ -2,10 +2,7 @@
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { RoleTeamAssignmentView } from '@deepseek-ai/dsh-agent-team'
-import {
-  AGENT_TEAM_ROUTER_ROLE,
-  agentTeamRoleOfPreset,
-} from '@deepseek-ai/dsh-agent-team/client'
+import { AGENT_TEAM_COORDINATOR_ROLE } from '@deepseek-ai/dsh-agent-team/client'
 import type {} from '@deepseek-ai/dsh-agent-preset-registry/types'
 import type { SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {} from '@deepseek-ai/dsh-api-remote-access/client'
@@ -17,13 +14,14 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
+import { errorMessage } from '@deepseek-ai/dsh-error'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import {
   RoleTeamDialog,
   type RoleTeamDialogInjected,
   type RoleTeamDialogRequest,
-  type RoleTeamRouterOption,
+  type RoleTeamCoordinatorOption,
   type RoleTeamSubordinateOption,
 } from './RoleTeamDialog.tsx'
 import { TeamDisableConfirmation, type TeamDisableConfirmationInjected, type TeamDisableRequest } from './TeamDisableConfirmation.tsx'
@@ -32,16 +30,13 @@ import { TeamModelIcon } from './TeamModelIcon.tsx'
 import { teamActivities, TeamTaskContent } from './TeamBoard.tsx'
 import { TeamCommandRow } from './TeamCommandRow.tsx'
 import { RoleTeamLink, type RoleTeamLinkInjected } from './RoleTeamLink.tsx'
-import { RoleTeamLinkController } from './role-team-link.ts'
+import {
+  RoleTeamLinkController,
+  roleTeamRoleOfSummary,
+  roleTeamWorkspaceItems,
+  roleTeamWorkspacesCompatible,
+} from './role-team-link.ts'
 import { en, ja, es, fr, de, ru, pt, NS, zh, type TeamKey } from './locales.ts'
-
-function roleOfSessionPreset(preset: unknown): string | undefined {
-  return typeof preset === 'string' ? agentTeamRoleOfPreset(preset) : undefined
-}
-
-function errorMessage(reason: unknown): string {
-  return reason instanceof Error ? reason.message : String(reason)
-}
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
@@ -143,6 +138,8 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
       const archivedSessions = (): readonly SessionId[] =>
         workspaces?.list.getSnapshot().archivedSessionIds ?? []
       const isArchived = (sessionId: SessionId): boolean => archivedSessions().includes(sessionId)
+      const sameWorkspace = (left: SessionId, right: SessionId): boolean =>
+        roleTeamWorkspacesCompatible(left, right, roleTeamWorkspaceItems(workspaces?.list.getSnapshot()))
       const roleLink = new RoleTeamLinkController({
         sessions: scope.sessions,
         remote: scope.remote.agentTeamRoles,
@@ -157,7 +154,6 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
         inject: (sessionId: SessionId): RoleTeamLinkInjected => ({
           hooks: {
             roleTeamAssignments: roleLink.assignments,
-            archivedSessionIds: roleLink.archivedSessionIds,
           },
           retry: () => roleLink.refresh(),
           confirm: targets => roleLink.confirm(sessionId, targets),
@@ -185,41 +181,43 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
           }
           const snapshot = scope.sessions.list.getSnapshot()
           const child = snapshot.byId[childId]
-          const childRole = roleOfSessionPreset(child?.projectionValues?.agentPreset)
-          if (child === undefined || childRole === undefined || childRole === AGENT_TEAM_ROUTER_ROLE
+          const childRole = roleTeamRoleOfSummary(child)
+          if (child === undefined || childRole === undefined || childRole === AGENT_TEAM_COORDINATOR_ROLE
             || isArchived(childId)) {
             scope.contextMenus.notify(t('role.sessionNotFound'), false)
             return
           }
           const assignments = loaded.items
-          const routers: RoleTeamRouterOption[] = []
+          const coordinators: RoleTeamCoordinatorOption[] = []
           for (const id of snapshot.ids) {
-            if (id === childId || isArchived(id)) continue
+            if (id === childId || isArchived(id) || !sameWorkspace(id, childId)) continue
             const row: SessionSummary | undefined = snapshot.byId[id]
             if (row === undefined
               || row.origin === 'subagent'
               || row.origin === 'side'
-              || roleOfSessionPreset(row.projectionValues?.agentPreset) !== AGENT_TEAM_ROUTER_ROLE) continue
-            routers.push({
+              || roleTeamRoleOfSummary(row) !== AGENT_TEAM_COORDINATOR_ROLE) continue
+            coordinators.push({
               sessionId: row.id,
               label: row.displayTitle,
-              subordinateCount: assignments.filter(item => item.leaderId === row.id).length,
+              subordinateCount: assignments.filter(item =>
+                item.leaderId === row.id && sameWorkspace(item.childId, row.id)).length,
             })
           }
-          const current = assignments.find(item => item.childId === childId)
+          const current = assignments.find(item =>
+            item.childId === childId && sameWorkspace(item.leaderId, childId))
           roleRequest.set({
             kind: 'assign',
             childId,
             childLabel: child.displayTitle,
             childRole,
-            routers,
+            coordinators,
             ...(current === undefined ? {} : { currentLeaderId: current.leaderId }),
           })
         } catch (reason: unknown) {
           notifyLoadFailed(errorMessage(reason))
         }
       }
-      const openManageDialog = async (routerId: SessionId): Promise<void> => {
+      const openManageDialog = async (coordinatorId: SessionId): Promise<void> => {
         try {
           const loaded = await loadRoleAssignments()
           if (!loaded.ok) {
@@ -227,27 +225,28 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
             return
           }
           const snapshot = scope.sessions.list.getSnapshot()
-          const router = snapshot.byId[routerId]
-          if (router === undefined
-            || roleOfSessionPreset(router.projectionValues?.agentPreset) !== AGENT_TEAM_ROUTER_ROLE
-            || isArchived(routerId)) {
+          const coordinator = snapshot.byId[coordinatorId]
+          if (coordinator === undefined
+            || roleTeamRoleOfSummary(coordinator) !== AGENT_TEAM_COORDINATOR_ROLE
+            || isArchived(coordinatorId)) {
             scope.contextMenus.notify(t('role.sessionNotFound'), false)
             return
           }
           const subordinates: RoleTeamSubordinateOption[] = []
           for (const item of loaded.items) {
-            if (item.leaderId !== routerId || isArchived(item.childId)) continue
+            if (item.leaderId !== coordinatorId || isArchived(item.childId)
+              || !sameWorkspace(item.childId, coordinatorId)) continue
             const row = snapshot.byId[item.childId]
             subordinates.push({
               sessionId: item.childId,
               label: row?.displayTitle ?? item.childLabel,
-              role: roleOfSessionPreset(row?.projectionValues?.agentPreset) ?? item.childRole,
+              role: roleTeamRoleOfSummary(row) ?? item.childRole,
             })
           }
           roleRequest.set({
             kind: 'manage',
-            routerId,
-            routerLabel: router.displayTitle,
+            coordinatorId,
+            coordinatorLabel: coordinator.displayTitle,
             subordinates,
           })
         } catch (reason: unknown) {
@@ -263,9 +262,9 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
           const summary = scope.sessions.list.getSnapshot().byId[target.sessionId]
           if (summary === undefined || summary.origin === 'subagent' || summary.origin === 'side'
             || isArchived(target.sessionId)) return []
-          const role = roleOfSessionPreset(summary.projectionValues?.agentPreset)
+          const role = roleTeamRoleOfSummary(summary)
           if (role === undefined) return []
-          if (role === AGENT_TEAM_ROUTER_ROLE) {
+          if (role === AGENT_TEAM_COORDINATOR_ROLE) {
             return [{
               id: 'manage-role-team',
               label: t('role.manage'),
@@ -273,7 +272,7 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
             }]
           }
           return [{
-            id: 'assign-role-router',
+            id: 'assign-role-coordinator',
             label: t('role.assign'),
             run: () => openAssignDialog(target.sessionId),
           }]
@@ -286,8 +285,8 @@ export function registerAgentTeamUi(ctx: ClientContext): void {
         inject: (): RoleTeamDialogInjected => ({
           hooks: { roleTeamRequest: roleRequest },
           close: () => { roleRequest.set(null) },
-          assign: async (childId, routerId) => {
-            const response = await scope.remote.agentTeamRoles.assignSubordinate(routerId, childId)
+          assign: async (childId, coordinatorId) => {
+            const response = await scope.remote.agentTeamRoles.assignSubordinate(coordinatorId, childId)
             if (response.ok) {
               roleLink.record(response.value)
               return null

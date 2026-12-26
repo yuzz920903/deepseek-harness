@@ -1,4 +1,4 @@
-/** Shared task boards for subagent trees and router-led Agent Team role groups. */
+/** Shared task boards for subagent trees and coordinator-led Agent Team role groups. */
 
 import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'

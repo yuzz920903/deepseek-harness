@@ -11,6 +11,7 @@ import { IconAgentPresetOutlineRegular } from '@deepseek-ai/dsh-client-ui-primit
 // Type-only: pulls the ui-conversation SlotMap merge (the header actions).
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { PresetDisplaySource } from '@deepseek-ai/dsh-agent-preset-registry/types'
+import { canonicalPresetId } from '@deepseek-ai/dsh-agent-preset-registry/display'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { AgentPresetSettingsState } from './settings-store.ts'
 import { presetDisplayText } from './locales.ts'
@@ -46,7 +47,9 @@ export function AgentPresetLabel({
     const values = state.byId[sessionId]?.projectionValues
     if (typeof values?.agentPreset !== 'string') return undefined
     // The composer chip names a started Session's preset while it can still change.
-    return values.sessionListMetadata?.blank === false && values.agentPresetSelectable === true ? undefined : values.agentPreset
+    return values.sessionListMetadata?.blank === false && values.agentPresetSelectable === true
+      ? undefined
+      : canonicalPresetId(values.agentPreset)
   })
   const options = useAgentPresets(state => state.options)
   const rosterFailed = useAgentPresets(state => state.status === 'error')

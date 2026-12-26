@@ -5,11 +5,13 @@
 
 import type { ClientRemote } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ISessions, SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { RoleTeamAssignmentView } from '@deepseek-ai/dsh-agent-team'
 import {
   agentTeamPositionOfRole,
   agentTeamRoleOfPreset,
 } from '@deepseek-ai/dsh-agent-team/client'
+import { errorMessage } from '@deepseek-ai/dsh-error'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
@@ -30,17 +32,40 @@ export interface RoleTeamLinkOption {
   readonly role: string
 }
 
-/** Archived Session source used to hide archived Sessions from link choices. */
+/** Workspace membership used to keep role links within one Workspace. */
+export interface RoleTeamWorkspaceView {
+  readonly workspaceId: WorkspaceId
+  readonly sessionIds: readonly SessionId[]
+}
+
+/** Workspace and archive state source used for Team link eligibility. */
 export interface RoleTeamArchiveSource {
-  getSnapshot(): { readonly archivedSessionIds: readonly SessionId[] }
+  getSnapshot(): {
+    readonly archivedSessionIds: readonly SessionId[]
+    readonly items?: readonly RoleTeamWorkspaceView[]
+    readonly phase?: 'pending' | 'ready'
+  }
   subscribe(listener: () => void): () => void
+}
+
+type WorkspaceItems = readonly RoleTeamWorkspaceView[]
+
+/**
+ * Read usable Workspace membership from a snapshot.
+ * @param snapshot - Workspace snapshot, or undefined when the service is absent.
+ * @returns Workspace rows after the initial baseline, otherwise undefined so filtering stays open.
+ */
+export function roleTeamWorkspaceItems(
+  snapshot: { readonly items?: WorkspaceItems; readonly phase?: 'pending' | 'ready' } | undefined,
+): WorkspaceItems | undefined {
+  return snapshot?.phase === 'pending' ? undefined : snapshot?.items
 }
 
 /** Narrow services used by {@link RoleTeamLinkController}. */
 export interface RoleTeamLinkDependencies {
   readonly sessions: Pick<ISessions, 'list' | 'binding'>
   readonly remote: Pick<ClientRemote['agentTeamRoles'], 'listAssignments' | 'assignSubordinate' | 'unassignSubordinate'>
-  /** Optional Workspace state source used to hide archived Sessions from link choices. */
+  /** Optional Workspace and archive source for membership filtering and archived Session hiding. */
   readonly workspaces?: { readonly list: RoleTeamArchiveSource }
   readonly t: TranslateNS<typeof NS>
 }
@@ -51,9 +76,22 @@ const INITIAL_ASSIGNMENTS: RoleTeamAssignmentsState = {
   error: null,
 }
 
-/** Render one thrown failure as a stable message. */
-function errorMessage(reason: unknown): string {
-  return reason instanceof Error ? reason.message : String(reason)
+/**
+ * Whether both Sessions can share one Agent Team role group.
+ * @param left - first Session.
+ * @param right - second Session.
+ * @param workspaces - Workspace membership; absent keeps the legacy global behavior.
+ * @returns true when both Sessions are in the same Workspace, both have none, or membership is unavailable.
+ */
+export function roleTeamWorkspacesCompatible(
+  left: SessionId,
+  right: SessionId,
+  workspaces: WorkspaceItems | undefined,
+): boolean {
+  if (workspaces === undefined) return true
+  const leftWorkspace = workspaces.find(workspace => workspace.sessionIds.includes(left))?.workspaceId
+  const rightWorkspace = workspaces.find(workspace => workspace.sessionIds.includes(right))?.workspaceId
+  return leftWorkspace === rightWorkspace
 }
 
 /**
@@ -71,17 +109,19 @@ export function roleTeamRoleOfSummary(summary: SessionSummary | undefined): stri
  * @param sessionId - Session being created or opened.
  * @param role - Agent Team role suffix.
  * @param assignments - current durable associations.
- * @returns true when a router has subordinates or a subagent has a leader.
+ * @param workspaces - Workspace membership that limits visible associations.
+ * @returns true when a coordinator has subordinates or a subagent has a leader in the same Workspace.
  */
 export function isRoleTeamAssociated(
   sessionId: SessionId,
   role: string,
   assignments: readonly RoleTeamAssignmentView[],
+  workspaces?: WorkspaceItems,
 ): boolean {
-  if (agentTeamPositionOfRole(role) === 'leader') {
-    return assignments.some(item => item.leaderId === sessionId)
-  }
-  return assignments.some(item => item.childId === sessionId)
+  const leader = agentTeamPositionOfRole(role) === 'leader'
+  return assignments.some(item =>
+    (leader ? item.leaderId === sessionId : item.childId === sessionId)
+      && roleTeamWorkspacesCompatible(item.childId, item.leaderId, workspaces))
 }
 
 /**
@@ -91,6 +131,7 @@ export function isRoleTeamAssociated(
  * @param sessionId - Session being created.
  * @param role - current Session's Agent Team role suffix.
  * @param archivedSessionIds - Sessions hidden from team linking.
+ * @param workspaces - Workspace membership that limits selectable peers.
  * @returns Eligible nonblank Sessions in Host list order.
  */
 export function roleTeamLinkOptions(
@@ -99,13 +140,17 @@ export function roleTeamLinkOptions(
   sessionId: SessionId,
   role: string,
   archivedSessionIds: readonly SessionId[] = [],
+  workspaces?: WorkspaceItems,
 ): RoleTeamLinkOption[] {
   const leader = agentTeamPositionOfRole(role) === 'leader'
-  const assignedChildren = new Set(assignments.map(item => item.childId))
+  const assignedChildren = new Set(assignments
+    .filter(item => roleTeamWorkspacesCompatible(item.childId, item.leaderId, workspaces))
+    .map(item => item.childId))
   const archived = new Set(archivedSessionIds)
   const options: RoleTeamLinkOption[] = []
   for (const id of list.ids) {
     if (id === sessionId || archived.has(id)) continue
+    if (!roleTeamWorkspacesCompatible(id, sessionId, workspaces)) continue
     const summary = list.byId[id]
     if (summary === undefined || summary.blank) continue
     if (summary.origin === 'subagent' || summary.origin === 'side') continue
@@ -128,13 +173,23 @@ export function roleTeamLinkOptions(
 export class RoleTeamLinkController {
   /** Shared assignment state consumed by the link menu and role dialogs. */
   readonly assignments: SnapshotStore<RoleTeamAssignmentsState> = createSnapshotStore(INITIAL_ASSIGNMENTS)
-  /** Archived Session ids shared with the role-link menu and dialogs. */
-  readonly archivedSessionIds: SnapshotStore<readonly SessionId[]> = createSnapshotStore([])
   private pending: Promise<void> | undefined
   private disposed = false
 
   /** @param deps - Client services used by the link flow. */
   constructor(private readonly deps: RoleTeamLinkDependencies) {}
+
+  private workspaceSnapshot() {
+    return this.deps.workspaces?.list.getSnapshot()
+  }
+
+  private workspaceItems(): WorkspaceItems | undefined {
+    return roleTeamWorkspaceItems(this.workspaceSnapshot())
+  }
+
+  private archivedIds(): readonly SessionId[] {
+    return this.workspaceSnapshot()?.archivedSessionIds ?? []
+  }
 
   /**
    * Follow archived Session changes and remove stale links from the roster.
@@ -143,13 +198,9 @@ export class RoleTeamLinkController {
   start(): () => void {
     const workspaces = this.deps.workspaces
     const syncArchived = (): void => {
-      if (workspaces === undefined) return
-      const next = workspaces.list.getSnapshot().archivedSessionIds
-      const current = this.archivedSessionIds.getSnapshot()
-      if (next.length === current.length && next.every((id, index) => id === current[index])) return
-      this.archivedSessionIds.set([...next])
       const assignments = this.assignments.getSnapshot()
       if (assignments.status !== 'ready') return
+      const next = this.archivedIds()
       const archived = new Set(next)
       const items = assignments.items.filter(item =>
         !archived.has(item.childId) && !archived.has(item.leaderId))
@@ -158,7 +209,6 @@ export class RoleTeamLinkController {
       }
     }
     const off = workspaces?.list.subscribe(syncArchived)
-    syncArchived()
     return () => {
       this.disposed = true
       off?.()
@@ -179,7 +229,7 @@ export class RoleTeamLinkController {
         const response = await this.deps.remote.listAssignments()
         if (this.disposed) return
         if (response.ok) {
-          const archived = new Set(this.archivedSessionIds.getSnapshot())
+          const archived = new Set(this.archivedIds())
           const items = response.value.filter(item =>
             !archived.has(item.childId) && !archived.has(item.leaderId))
           this.assignments.set({ status: 'ready', items, error: null })
@@ -231,13 +281,13 @@ export class RoleTeamLinkController {
   /**
    * Link a blank Agent Team Session and send its first user message to complete creation.
    * @param sessionId - blank Session being created.
-   * @param selectedIds - selected subordinate ids for a router, or one router id for a subagent.
+   * @param selectedIds - selected subordinate ids for a coordinator, or one coordinator id for a subagent.
    * @returns a failure message, or null after association and session creation succeed.
    */
   async confirm(sessionId: SessionId, selectedIds: readonly SessionId[]): Promise<string | null> {
     const before = this.deps.sessions.list.getSnapshot().byId[sessionId]
     const beforeRole = roleTeamRoleOfSummary(before)
-    const archivedBefore = this.deps.workspaces?.list.getSnapshot().archivedSessionIds ?? this.archivedSessionIds.getSnapshot()
+    const archivedBefore = this.archivedIds()
     if (before === undefined || !before.blank || beforeRole === undefined
       || archivedBefore.includes(sessionId)) {
       return this.deps.t('link.sessionUnavailable')
@@ -252,34 +302,30 @@ export class RoleTeamLinkController {
     const list = this.deps.sessions.list.getSnapshot()
     const summary = list.byId[sessionId]
     const role = roleTeamRoleOfSummary(summary)
-    const archived = this.deps.workspaces?.list.getSnapshot().archivedSessionIds ?? this.archivedSessionIds.getSnapshot()
+    const archived = this.archivedIds()
+    const workspaceItems = this.workspaceItems()
     if (summary === undefined || !summary.blank || role === undefined || archived.includes(sessionId)) {
       return this.deps.t('link.sessionUnavailable')
     }
-    if (isRoleTeamAssociated(sessionId, role, state.items)) return null
-    const options = roleTeamLinkOptions(list, state.items, sessionId, role, archived)
-    const selected = unique.map(id => options.find(option => option.sessionId === id))
+    if (isRoleTeamAssociated(sessionId, role, state.items, workspaceItems)) return null
+    const options = roleTeamLinkOptions(list, state.items, sessionId, role, archived, workspaceItems)
     const targets: RoleTeamLinkOption[] = []
-    for (const option of selected) {
+    for (const id of unique) {
+      const option = options.find(candidate => candidate.sessionId === id)
       if (option === undefined) return this.deps.t('link.selectionChanged')
       targets.push(option)
     }
     const leader = agentTeamPositionOfRole(role) === 'leader'
     if (!leader && targets.length !== 1) return this.deps.t('link.selectionChanged')
     const views: RoleTeamAssignmentView[] = []
-    const created: SessionId[] = []
     for (const target of targets) {
       const response = leader
         ? await this.deps.remote.assignSubordinate(sessionId, target.sessionId)
         : await this.deps.remote.assignSubordinate(target.sessionId, sessionId)
       if (!response.ok) {
-        const rollbackFailure = await this.rollback(created)
-        return rollbackFailure === null
-          ? response.error.message
-          : this.deps.t('link.partialFailure', { message: response.error.message, rollback: rollbackFailure })
+        return this.rollbackFailure(response.error.message, views)
       }
       views.push(response.value)
-      created.push(leader ? target.sessionId : sessionId)
     }
     const names = targets.map(target => target.label).join(this.deps.t('link.nameSeparator'))
     const message = this.deps.t('link.linkedMessage', { names })
@@ -303,18 +349,22 @@ export class RoleTeamLinkController {
       }
     }
     if (failure !== null) {
-      const rollbackFailure = await this.rollback(created)
-      return rollbackFailure === null
-        ? failure
-        : this.deps.t('link.partialFailure', { message: failure, rollback: rollbackFailure })
+      return this.rollbackFailure(failure, views)
     }
     for (const view of views) this.record(view)
     return null
   }
 
-  private async rollback(children: readonly SessionId[]): Promise<string | null> {
-    for (const childId of children) {
-      const response = await this.deps.remote.unassignSubordinate(childId)
+  private async rollbackFailure(message: string, views: readonly RoleTeamAssignmentView[]): Promise<string> {
+    const rollbackFailure = await this.rollback(views)
+    return rollbackFailure === null
+      ? message
+      : this.deps.t('link.partialFailure', { message, rollback: rollbackFailure })
+  }
+
+  private async rollback(views: readonly RoleTeamAssignmentView[]): Promise<string | null> {
+    for (const view of views) {
+      const response = await this.deps.remote.unassignSubordinate(view.childId)
       if (!response.ok) return response.error.message
     }
     return null

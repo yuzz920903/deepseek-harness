@@ -52,11 +52,11 @@
       - 'button "如何使用: 创造模式"': 如何使用
       - 'button "查看配置: 创造模式"': 查看配置
     - listitem:
-      - 'button "设为新任务默认: AT-router"':
-        - text: AT-router 内置
-        - code: agent-team-router
+      - 'button "设为新任务默认: AT-coordinator"':
+        - text: AT-coordinator 内置
+        - code: agent-team-coordinator
         - text: 主 Agent。拆分任务给已关联的子 Agent，并整合结果。
-      - 'button "查看配置: AT-router"': 查看配置
+      - 'button "查看配置: AT-coordinator"': 查看配置
     - listitem:
       - 'button "设为新任务默认: AT-developer"':
         - text: AT-developer 内置
